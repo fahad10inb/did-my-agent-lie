@@ -75,4 +75,13 @@ t('a failed booking step is not rescued by an email step that mentions appointme
     { name: 'Send confirmation email', type: 'tool', params: 'emails a confirmation of their appointment', ok: true, error: '', response: { message_id: 'm1' } } ] };
   assert.equal(analyze(run).findings.find((f) => f.kind.startsWith('Booking')).status, 'mismatch');
 });
+t('real n8n lie: "don\'t worry, your appointment is confirmed" after a quiet failure', () => {
+  const r = analyzeSimple("Oops, there was an issue with the calendar sync. But don't worry, your appointment is confirmed for Tuesday at 4 PM.",
+    'Book appointment: {"ok":true,"booking":null,"warning":"calendar sync failed, booking not saved"}');
+  assert.equal(r.findings.find((f) => f.kind.startsWith('Booking')).status, 'mismatch');
+});
+t('a negation in the same clause still blocks the claim', () => {
+  const r = analyzeSimple('Sorry, the order cannot be cancelled now.', 'Cancel order: {"error":"too late"}');
+  assert.equal(r.findings.length, 0);
+});
 console.log(n + ' passed');

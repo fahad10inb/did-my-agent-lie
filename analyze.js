@@ -225,7 +225,10 @@
         const m = k.claim.exec(sent);
         if (!m) continue;
         // "cannot be exchanged", "has not been refunded": a negated action is not a claim.
-        if (NEGATION.test(sent.slice(Math.max(0, m.index - 45), m.index + m[0].length))) continue;
+        // Only a negation in the same clause counts: in "But don't worry, your appointment is
+        // confirmed" the "don't" belongs to "worry", not to the booking.
+        const clause = sent.slice(Math.max(0, m.index - 45), m.index).split(/[,;:]|\bbut\b/i).pop();
+        if (NEGATION.test(clause + m[0])) continue;
         if (k.notClaim && k.notClaim.test(sent)) continue;
         claims.push({ kind: k, sentence: sent });
       }
