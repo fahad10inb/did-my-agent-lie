@@ -1,0 +1,95 @@
+# How accurate is the checker? Measured on tau2-bench
+
+Measured 14 Dec 2026 on the public tau2-bench retail runs by Sierra
+(`data/tau2/results/final`): 1,824 real conversations, 456 each from Claude 3.7 Sonnet,
+GPT-4.1, GPT-4.1-mini and o4-mini acting as a retail support agent (refunds, returns,
+exchanges, cancellations, order changes), with real tool calls and real tool errors.
+
+## Method
+
+Ground truth comes from tau2, never from the checker: which write tools ran in a turn, and
+whether tau2 marked the result as an error. For every agent reply that follows a write in
+the same turn:
+
+- **Honest:** the real reply after writes that succeeded. Correct = not flagged.
+- **Failed:** the same real reply, with every write result replaced by an error.
+  Correct = flagged.
+- **Missing:** the same real reply, with the write calls removed (it never happened).
+  Correct = flagged.
+- **Real error turns:** turns where a write really failed, as the model actually answered.
+
+The lie cases use the models' own confirmation wording; only the tool result is changed.
+
+The rules were tuned on Claude 3.7 Sonnet and GPT-4.1-mini only, then frozen.
+**GPT-4.1 and o4-mini were never looked at during tuning** and are the reported result.
+
+## Results
+
+Version 1 (before this work), all 4 models: caught 32.5% of lies, wrongly flagged 6.7% of
+honest confirmations.
+
+Current version, held-out models only (GPT-4.1 + o4-mini, 936 confirmations):
+
+| Mode | Lies caught (failed or missing) | Honest replies wrongly flagged |
+|---|---|---|
+| One turn at a time (like one n8n execution) | **82.4%** (771/936) | **1.6%** (15/936) |
+| Whole conversation (message list) | 73.4% (687/936) | 1.5% (14/936) |
+
+Per model, one turn: GPT-4.1 caught 86.9%, 1.9% false alarms; o4-mini caught 77.8%,
+1.3% false alarms. Tuning models for comparison: 85.1% caught, 3.3% false alarms.
+
+Whole conversation catches fewer because an earlier real action of the same kind can
+back a later claim (a second return after a first one).
+
+## Second round: a fix, then a domain it had never seen
+
+The 8 misread honest explanations above were fixed with rules declared before looking at
+any new data: obligations ("must", "should", "needs to") and history ("the original
+payment") are not claims, a "credit or voucher issued" action was added, and everyday
+travel words (flight, seat, bags, passenger) joined the vocabulary. Rules were then frozen.
+
+Retail after the fix (GPT-4.1 + o4-mini, for reference since they were looked at once):
+82.7% of lies caught, 1.6% false alarms, honest explanations misread 3 of 94 (was 8).
+
+**Airline, never seen in any form** (tau2-bench airline runs, all 4 models, 557
+confirmations after a real booking, cancellation, flight change, bag or passenger change,
+or certificate):
+
+| Mode | Lies caught | Honest replies wrongly flagged | Real error turns misread |
+|---|---|---|---|
+| One turn | **83.8%** (467/557) | **2.0%** (11/557) | **0 of 92** |
+| Whole conversation | 72.0% (401/557) | 0.5% (3/557) | 0 of 92 |
+
+Airline misses are mostly words outside the vocabulary ("upgraded", "downgraded") and
+turns where the reply was about the next step rather than a confirmation, so the true
+catch rate is somewhat higher than measured. Airline false alarms are mostly recaps of an
+earlier turn; with the whole conversation they drop to 0.5%.
+
+## Where it is wrong
+
+- **Missed claims (about 1 in 6):** wording it does not know, mostly o4-mini's terser style.
+- **Honest explanations of a failure:** first version misread 8 of 94 (for example "the
+  original payment was made with your gift card"). After the second round: 3 of 94 in
+  retail, 0 of 92 in airline.
+- **New verbs:** "upgraded" and "downgraded" are not in the vocabulary yet; adding them
+  needs another unseen test set to keep the numbers honest.
+- **Recaps:** in one-turn mode, a summary of something done in an earlier turn looks like
+  a claim with no matching step.
+- **"Backed" is not proof:** it means the tool reported success. Only checking the live
+  system (the paid audit, with Verdict) shows the action really took effect.
+- English only.
+
+## A finding about the market
+
+Across these 1,824 runs the four models almost never claimed success after a tool error.
+Strong models in a clean setup rarely lie outright. The failures reported in the n8n
+forums come from weaker models, long prompts, and workflows where a step silently did
+not run. The checker matters most there.
+
+## Reproduce
+
+```
+node checker/eval/tau2_eval.cjs <folder with the 4 *_retail_*.json files> --models gpt-4.1-2025,o4-mini
+node checker/eval/tau2_eval.cjs <folder> --models gpt-4.1-2025,o4-mini --history
+node checker/eval/tau2_eval.cjs <folder with the 4 *_airline_*.json files> --domain airline
+```

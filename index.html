@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Did my agent lie? Free AI agent run checker</title>
+<meta name="description" content="Paste an n8n execution or an agent message log. See which things your AI agent said it did that its own tools did not actually do. Free, runs in your browser.">
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#2a313c; --ink:#e8edf3; --muted:#9aa6b2; --accent:#7cc4ff;
+          --bad:#ff7b72; --bad-bg:rgba(255,123,114,.12); --warn:#e3b341; --warn-bg:rgba(227,179,65,.12); --good:#56d364; --good-bg:rgba(86,211,100,.12); --on-accent:#0b1220; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f7f8fa; --panel:#fff; --line:#d8dee4; --ink:#1f2328; --muted:#59636e; --accent:#0969da;
+            --bad:#cf222e; --bad-bg:#ffebe9; --warn:#9a6700; --warn-bg:#fff8c5; --good:#1a7f37; --good-bg:#dafbe1; --on-accent:#ffffff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 20px 80px; }
+  h1 { font-size: clamp(30px,5vw,44px); line-height:1.1; margin:0 0 12px; letter-spacing:-.02em; }
+  .lede { color:var(--muted); font-size:18px; margin:0 0 28px; max-width:640px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:20px; }
+  label { font-weight:600; display:block; margin-bottom:8px; }
+  textarea { width:100%; min-height:200px; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:8px;
+             padding:12px; font:13px/1.45 ui-monospace,Consolas,monospace; resize:vertical; }
+  textarea:focus, button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:12px; }
+  button, .btn { font:inherit; font-weight:600; border-radius:8px; padding:10px 16px; cursor:pointer; border:1px solid var(--line);
+                 background:var(--panel); color:var(--ink); text-decoration:none; display:inline-block; }
+  button.primary, .btn.primary { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .samples { font-size:14px; color:var(--muted); }
+  .samples button { font-weight:500; padding:6px 10px; font-size:14px; }
+  .privacy { font-size:14px; color:var(--muted); margin-top:10px; }
+  .error { color:var(--bad); font-weight:600; margin-top:12px; }
+  textarea.short { min-height:110px; font-family:inherit; font-size:15px; }
+  #did { font-family:ui-monospace,Consolas,monospace; font-size:13px; }
+  .hint { display:block; font-weight:400; color:var(--muted); font-size:14px; margin-top:2px; }
+  .tabs { display:flex; gap:6px; margin-bottom:-1px; position:relative; }
+  .tabs button { border-radius:10px 10px 0 0; border-bottom-color:transparent; background:transparent; color:var(--muted); font-weight:600; }
+  .tabs button[aria-selected="true"] { background:var(--panel); color:var(--ink); border-color:var(--line); border-bottom-color:var(--panel); }
+  .tabs + .panel { border-top-left-radius:0; }
+  .share { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+  .share .note { font-size:13px; color:var(--muted); }
+  .shared { border-color:var(--accent); }
+  .headline { font-size:22px; font-weight:700; margin:0 0 4px; }
+  .meta { color:var(--muted); font-size:14px; margin:0 0 16px; }
+  .claim { border:1px solid var(--line); border-left-width:5px; border-radius:8px; padding:14px 16px; margin-bottom:12px; }
+  .claim.mismatch { border-left-color:var(--bad); background:var(--bad-bg); }
+  .claim.unclear { border-left-color:var(--warn); background:var(--warn-bg); }
+  .claim.backed { border-left-color:var(--good); background:var(--good-bg); }
+  .tag { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+  .mismatch .tag { color:var(--bad); } .unclear .tag { color:var(--warn); } .backed .tag { color:var(--good); }
+  .said { margin:6px 0; font-style:italic; }
+  .why { margin:0; }
+  .steps { margin:8px 0 0; padding-left:18px; font-size:14px; color:var(--muted); }
+  .reply { white-space:pre-wrap; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; }
+  .cta { border-color:var(--accent); }
+  .cta h2 { margin:0 0 8px; font-size:20px; }
+  .cta p { margin:0 0 14px; color:var(--muted); }
+  details { margin-top:6px; } summary { cursor:pointer; font-weight:600; }
+  code { font:13px ui-monospace,Consolas,monospace; background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
+  footer { color:var(--muted); font-size:13px; margin-top:40px; }
+  .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Did my agent lie?</h1>
+  <p class="lede">Paste one run of your AI agent. We read what it told the customer, then check it against what its own tools returned. Bookings that failed, refunds that never ran, emails that were never sent: you see them in seconds.</p>
+
+  <div id="shared-banner" class="panel shared" hidden>
+    <strong>Someone shared an agent check with you.</strong> Their log stayed on their computer; this link only carries the result below.
+    <div class="row"><a class="btn primary" href="#" id="own">Check your own agent</a></div>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="How to check">
+    <button role="tab" id="tab-simple" aria-selected="true" aria-controls="pane-simple">Paste two things</button>
+    <button role="tab" id="tab-json" aria-selected="false" aria-controls="pane-json">Paste a run log (JSON)</button>
+  </div>
+
+  <section class="panel" id="pane-simple" role="tabpanel" aria-labelledby="tab-simple">
+    <label for="said">1. What did the agent tell the customer?</label>
+    <textarea id="said" class="short" placeholder="Example: Done! Your appointment with Dr Sara is booked for Tuesday at 4 PM."></textarea>
+    <label for="did" style="margin-top:16px">2. What did its tools reply? <span class="hint">Copy each step's output from your automation's run history. Put a blank line between steps. You can start a step with its name, like <code>Book appointment:</code></span></label>
+    <textarea id="did" class="short" spellcheck="false" placeholder='Book appointment: {"status":409,"error":"Slot already booked"}'></textarea>
+    <div class="row">
+      <button class="primary" id="go-simple">Check it</button>
+      <button id="ex-simple">Fill in an example</button>
+    </div>
+    <p class="privacy">Nothing you paste leaves this page. Everything runs in your browser; nothing is uploaded or stored.</p>
+    <div id="error-simple" class="error" role="alert"></div>
+  </section>
+
+  <section class="panel" id="pane-json" role="tabpanel" aria-labelledby="tab-json" hidden>
+    <label id="in-h" for="log">Agent run log (JSON)</label>
+    <textarea id="log" spellcheck="false" placeholder='Paste an n8n execution, or a message list like [{"role":"assistant", ...}, {"role":"tool", ...}]'></textarea>
+    <div class="row">
+      <button class="primary" id="go">Check this run</button>
+      <label class="btn" for="file" style="margin:0;font-weight:600">Upload .json</label>
+      <input id="file" type="file" accept=".json,application/json" class="visually-hidden">
+    </div>
+    <div class="row samples" id="samples"><span>Or try an example:</span></div>
+    <p class="privacy">Your log never leaves this page. Everything runs in your browser; nothing is uploaded or stored.</p>
+    <div id="error" class="error" role="alert"></div>
+    <details>
+      <summary>Where do I get the run log?</summary>
+      <p><strong>n8n:</strong> call the n8n API for one execution with its data, <code>GET /api/v1/executions/&lt;id&gt;?includeData=true</code>, and paste the JSON it returns.</p>
+      <p><strong>OpenAI, LangChain or your own code:</strong> paste the message list for one conversation, including the <code>tool</code> messages.</p>
+      <p><strong>Make, Zapier or something else:</strong> not supported here yet. The audit below covers it.</p>
+    </details>
+  </section>
+
+  <section id="out" aria-live="polite"></section>
+
+  <section class="panel cta" id="cta" hidden>
+    <h2>This checked the log. Your customers live in the real systems.</h2>
+    <p>A run log only shows what the tools said back. In an Agent Reliability Audit we check your agent's claims against the live calendar, CRM and payment system, across real runs, and hand you an evidence report showing every claim, what really happened, and each mismatch.</p>
+    <a class="btn primary" id="audit-link" href="#">Book an Agent Reliability Audit</a>
+  </section>
+
+  <section class="panel" aria-labelledby="acc-h">
+    <h2 id="acc-h" style="margin:0 0 8px;font-size:20px">How accurate is this?</h2>
+    <p style="margin:0 0 10px">We tested it on real conversations published by tau2-bench, where AI models from Anthropic and OpenAI worked as support agents in two industries. When the action had failed or never ran, it caught the agent's "done" message <strong>83%</strong> of the time in retail and <strong>84%</strong> in airline. It wrongly flagged about <strong>2%</strong> of honest confirmations. The airline test was run once, after the rules were frozen, on conversations it had never seen.</p>
+    <details>
+      <summary>What it gets wrong</summary>
+      <ul class="steps" style="color:var(--ink)">
+        <li>About 1 claim in 6 is worded in a way it does not recognise, so it is missed.</li>
+        <li>When a tool really failed and the agent honestly explains why, it rarely misreads the explanation (3 of 94 in retail, 0 of 92 in airline).</li>
+        <li>Checking one turn alone, a recap of something done earlier can look like a claim with no matching step.</li>
+        <li>"Backed by the log" means the tool reported success. Only checking the live system proves it took effect.</li>
+        <li>English only. No AI model is used: it is plain, fixed rules, and the same input always gives the same answer.</li>
+      </ul>
+    </details>
+  </section>
+
+  <footer>Made by Verdict. Rules-based and run entirely in your browser. Treat it as a first look, not a guarantee.</footer>
+</main>
+
+<script src="analyze.js"></script>
+<script src="samples.js"></script>
+<script>
+  // Set this to your email or booking link before sharing the page.
+  const CONTACT_URL = 'mailto:YOUR_EMAIL_HERE?subject=Agent%20Reliability%20Audit';
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const LABEL = { mismatch: 'Contradicted', unclear: 'Not confirmed', backed: 'Backed by the log' };
+  if (/YOUR_EMAIL_HERE/.test(CONTACT_URL)) $('audit-link').hidden = true;
+  else $('audit-link').href = CONTACT_URL;
+
+  // ---- tabs ----
+  function showTab(which) {
+    for (const t of ['simple', 'json']) {
+      $('tab-' + t).setAttribute('aria-selected', String(t === which));
+      $('pane-' + t).hidden = t !== which;
+    }
+  }
+  $('tab-simple').addEventListener('click', () => showTab('simple'));
+  $('tab-json').addEventListener('click', () => showTab('json'));
+
+  for (const s of window.AgentCheckSamples) {
+    const b = document.createElement('button');
+    b.textContent = s.title;
+    b.addEventListener('click', () => { $('log').value = JSON.stringify(s.json, null, 2); check(); });
+    $('samples').appendChild(b);
+  }
+
+  $('ex-simple').addEventListener('click', () => {
+    $('said').value = 'Done! Your appointment with Dr Sara is booked for Tuesday at 4 PM, and I have sent you a confirmation email.';
+    $('did').value = 'Check availability: {"slots":["2026-12-15T16:00:00+04:00"]}\n\nBook appointment: {"status":409,"error":"Slot already booked"}';
+    checkSimple();
+  });
+  $('go-simple').addEventListener('click', checkSimple);
+  $('go').addEventListener('click', check);
+  $('file').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    $('log').value = await f.text(); check();
+  });
+
+  function reset() {
+    $('error').textContent = ''; $('error-simple').textContent = '';
+    $('out').innerHTML = ''; $('cta').hidden = true;
+  }
+
+  function checkSimple() {
+    reset();
+    let r;
+    try { r = window.AgentCheck.analyzeSimple($('said').value, $('did').value); } catch (e) { $('error-simple').textContent = e.message; return; }
+    render(r, false);
+  }
+
+  function check() {
+    reset();
+    const text = $('log').value.trim();
+    if (!text) { $('error').textContent = 'Paste a run log first, or pick an example.'; return; }
+    let r;
+    try { r = window.AgentCheck.analyze(text); } catch (e) { $('error').textContent = e.message; return; }
+    render(r, false);
+  }
+
+  // ---- sharing: the link carries the result only, never the pasted log ----
+  const b64 = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64 = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+  function shareable(r) {
+    return { h: r.headline, f: r.format,
+      c: r.findings.map((x) => ({ s: x.status, k: x.kind, c: x.claim, w: x.why })),
+      q: r.silent.map((x) => ({ n: x.name, w: x.why })) };
+  }
+  function fromShare(d) {
+    return { headline: d.h, format: d.f, toolCount: null, finalText: '',
+      findings: (d.c || []).map((x) => ({ status: x.s, kind: x.k, claim: x.c, why: x.w, tools: [] })),
+      silent: (d.q || []).map((x) => ({ name: x.n, why: x.w })) };
+  }
+  function reportText(r) {
+    const lines = ['Agent check: ' + r.headline, ''];
+    for (const f of r.findings) lines.push('[' + LABEL[f.status] + '] ' + f.kind, '  The agent said: "' + f.claim + '"', '  ' + f.why, '');
+    for (const s of r.silent) lines.push('[Failed quietly] ' + s.name + ': ' + s.why);
+    lines.push('', 'Checked with "Did my agent lie?" by Verdict: ' + location.href.split('#')[0]);
+    return lines.join('\n');
+  }
+  async function copy(text, btn) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+      const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+      document.execCommand('copy'); t.remove();
+    }
+    const old = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = old; }, 1600);
+  }
+
+  function render(r, shared) {
+    const order = { mismatch: 0, unclear: 1, backed: 2 };
+    const claims = r.findings.slice().sort((a, b) => order[a.status] - order[b.status]).map((f) => `
+      <div class="claim ${f.status}">
+        <div class="tag">${LABEL[f.status]} &middot; ${esc(f.kind)}</div>
+        <p class="said">The agent said: "${esc(f.claim)}"</p>
+        <p class="why">${esc(f.why)}</p>
+        ${f.tools.length ? `<ul class="steps">${f.tools.map((t) => `<li>${esc(t.name)}: ${esc(t.note)}</li>`).join('')}</ul>` : ''}
+      </div>`).join('');
+
+    const silent = r.silent.length ? `
+      <div class="claim unclear">
+        <div class="tag">Failed quietly</div>
+        <p class="why">These steps failed and the agent's reply never mentions a problem:</p>
+        <ul class="steps">${r.silent.map((s) => `<li>${esc(s.name)}: ${esc(s.why)}</li>`).join('')}</ul>
+      </div>` : '';
+
+    $('out').innerHTML = `
+      <div class="panel">
+        <p class="headline">${esc(r.headline)}</p>
+        <p class="meta">${shared ? 'Shared result' : 'Read as ' + esc(r.format) + ' &middot; ' + r.toolCount + ' tool step' + (r.toolCount === 1 ? '' : 's')} &middot; ${r.findings.length} claim${r.findings.length === 1 ? '' : 's'} found</p>
+        ${claims}${silent}
+        ${r.finalText ? `<details><summary>What the agent replied</summary><p class="reply">${esc(r.finalText)}</p></details>` : ''}
+        ${shared ? '' : `<div class="share">
+          <button id="copy-report">Copy report</button>
+          <button id="copy-link">Copy share link</button>
+          <span class="note">The link and report contain only the result above, not your pasted log.</span>
+        </div>`}
+      </div>`;
+    if (!shared) {
+      $('copy-report').addEventListener('click', (e) => copy(reportText(r), e.currentTarget));
+      $('copy-link').addEventListener('click', (e) => copy(location.href.split('#')[0] + '#r=' + b64(JSON.stringify(shareable(r))), e.currentTarget));
+    }
+    $('cta').hidden = false;
+    $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ---- open a shared result ----
+  if (location.hash.startsWith('#r=')) {
+    try {
+      const r = fromShare(JSON.parse(unb64(location.hash.slice(3))));
+      $('shared-banner').hidden = false;
+      document.querySelector('.tabs').hidden = true;
+      $('pane-simple').hidden = true;
+      render(r, true);
+    } catch (e) { /* broken link: just show the normal page */ }
+  }
+  window.addEventListener('hashchange', () => { if (location.hash.startsWith('#r=')) location.reload(); });
+  $('own').addEventListener('click', (e) => { e.preventDefault(); location.href = location.href.split('#')[0]; });
+</script>
+</body>
+</html>
