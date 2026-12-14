@@ -3,161 +3,408 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Did my agent lie? Free AI agent run checker</title>
-<meta name="description" content="Paste an n8n execution or an agent message log. See which things your AI agent said it did that its own tools did not actually do. Free, runs in your browser.">
+<title>Did my agent lie? A free check of one AI agent run</title>
+<meta name="description" content="Paste what your AI agent told the customer and what its tools replied. See which claims the tools contradict. Runs in your browser. Tested on 2,624 real support conversations.">
+<meta property="og:title" content="Did my agent lie?">
+<meta property="og:description" content="See which things your AI agent said it did that its own tools did not do. Runs in your browser.">
+<meta name="color-scheme" content="dark light">
 <style>
-  :root { --bg:#0e1116; --panel:#161b22; --line:#2a313c; --ink:#e8edf3; --muted:#9aa6b2; --accent:#7cc4ff;
-          --bad:#ff7b72; --bad-bg:rgba(255,123,114,.12); --warn:#e3b341; --warn-bg:rgba(227,179,65,.12); --good:#56d364; --good-bg:rgba(86,211,100,.12); --on-accent:#0b1220; }
-  @media (prefers-color-scheme: light) {
-    :root { --bg:#f7f8fa; --panel:#fff; --line:#d8dee4; --ink:#1f2328; --muted:#59636e; --accent:#0969da;
-            --bad:#cf222e; --bad-bg:#ffebe9; --warn:#9a6700; --warn-bg:#fff8c5; --good:#1a7f37; --good-bg:#dafbe1; --on-accent:#ffffff; }
+  /* Verdict's own palette (from the Verdict demos): ink, teal, and the three verdict colours. */
+  :root {
+    --bg:#0a0e16; --panel:#111826; --panel-2:#0d1420; --line:#1e2a3d; --ink:#e8eef7; --dim:#93a3bd;
+    --accent:#41d0c8; --accent-ink:#06201f; --accent-line:#1d5d5a;
+    --red:#ff667e; --red-bg:#2a1219; --amber:#f5b13f; --amber-bg:#2a2010; --green:#3ad98a; --green-bg:#0f2a1d;
+    --mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --max:1080px;
+    color-scheme:dark;
   }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 48px 20px 80px; }
-  h1 { font-size: clamp(30px,5vw,44px); line-height:1.1; margin:0 0 12px; letter-spacing:-.02em; }
-  .lede { color:var(--muted); font-size:18px; margin:0 0 28px; max-width:640px; }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:20px; }
-  label { font-weight:600; display:block; margin-bottom:8px; }
-  textarea { width:100%; min-height:200px; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:8px;
-             padding:12px; font:13px/1.45 ui-monospace,Consolas,monospace; resize:vertical; }
-  textarea:focus, button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:12px; }
-  button, .btn { font:inherit; font-weight:600; border-radius:8px; padding:10px 16px; cursor:pointer; border:1px solid var(--line);
-                 background:var(--panel); color:var(--ink); text-decoration:none; display:inline-block; }
-  button.primary, .btn.primary { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
-  .samples { font-size:14px; color:var(--muted); }
-  .samples button { font-weight:500; padding:6px 10px; font-size:14px; }
-  .privacy { font-size:14px; color:var(--muted); margin-top:10px; }
-  .error { color:var(--bad); font-weight:600; margin-top:12px; }
-  textarea.short { min-height:110px; font-family:inherit; font-size:15px; }
-  #did { font-family:ui-monospace,Consolas,monospace; font-size:13px; }
-  .hint { display:block; font-weight:400; color:var(--muted); font-size:14px; margin-top:2px; }
-  .tabs { display:flex; gap:6px; margin-bottom:-1px; position:relative; }
-  .tabs button { border-radius:10px 10px 0 0; border-bottom-color:transparent; background:transparent; color:var(--muted); font-weight:600; }
-  .tabs button[aria-selected="true"] { background:var(--panel); color:var(--ink); border-color:var(--line); border-bottom-color:var(--panel); }
-  .tabs + .panel { border-top-left-radius:0; }
-  .share { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
-  .share .note { font-size:13px; color:var(--muted); }
-  .shared { border-color:var(--accent); }
-  .contact { font-size:15px; color:var(--muted); margin:-12px 0 24px; }
-  footer .contact { margin:0 0 8px; font-size:14px; }
-  .contact a { color:var(--accent); font-weight:600; }
-  .copy-email { font-size:13px; padding:3px 8px; margin:0 2px; vertical-align:baseline; }
-  .headline { font-size:22px; font-weight:700; margin:0 0 4px; }
-  .meta { color:var(--muted); font-size:14px; margin:0 0 16px; }
-  .claim { border:1px solid var(--line); border-left-width:5px; border-radius:8px; padding:14px 16px; margin-bottom:12px; }
-  .claim.mismatch { border-left-color:var(--bad); background:var(--bad-bg); }
-  .claim.unclear { border-left-color:var(--warn); background:var(--warn-bg); }
-  .claim.backed { border-left-color:var(--good); background:var(--good-bg); }
-  .tag { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
-  .mismatch .tag { color:var(--bad); } .unclear .tag { color:var(--warn); } .backed .tag { color:var(--good); }
-  .said { margin:6px 0; font-style:italic; }
-  .why { margin:0; }
-  .steps { margin:8px 0 0; padding-left:18px; font-size:14px; color:var(--muted); }
-  .reply { white-space:pre-wrap; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; }
-  .cta { border-color:var(--accent); }
-  .cta h2 { margin:0 0 8px; font-size:20px; }
-  .cta p { margin:0 0 14px; color:var(--muted); }
-  details { margin-top:6px; } summary { cursor:pointer; font-weight:600; }
-  code { font:13px ui-monospace,Consolas,monospace; background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
-  footer { color:var(--muted); font-size:13px; margin-top:40px; }
-  .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg:#f6f7f4; --panel:#ffffff; --panel-2:#eef0ec; --line:#d9ddd6; --ink:#141a22; --dim:#4f5966;
+      --accent:#0b6e69; --accent-ink:#ffffff; --accent-line:#9fcfcb;
+      --red:#b3203a; --red-bg:#fbe9ec; --amber:#8a5300; --amber-bg:#fbf0d9; --green:#17703f; --green-bg:#e3f4ea;
+      color-scheme:light;
+    }
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { scroll-behavior:smooth; scroll-padding-top:64px; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.6 var(--sans); -webkit-font-smoothing:antialiased; }
+  a { color:var(--accent); text-underline-offset:3px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  ::selection { background:var(--accent); color:var(--accent-ink); }
+  .wrap { max-width:var(--max); margin:0 auto; padding:0 24px; }
+  h1, h2, h3 { line-height:1.2; letter-spacing:-.01em; margin:0; font-weight:700; }
+  h2 { font-size:28px; margin-bottom:10px; }
+  p { margin:0; }
+  section { padding:56px 0; border-top:1px solid var(--line); }
+  #check { border-top:0; padding-top:24px; }
+  .intro { color:var(--dim); max-width:620px; margin-bottom:28px; }
+  code, .mono { font-family:var(--mono); }
+  code { font-size:.86em; background:var(--panel-2); border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
+
+  .btn { display:inline-block; font:600 16px/1 var(--sans); padding:13px 18px; border-radius:6px; border:1px solid var(--line);
+         background:transparent; color:var(--ink); text-decoration:none; cursor:pointer; min-height:44px; }
+  .btn:hover { border-color:var(--dim); }
+  .btn.go { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+  .btn.go:hover { filter:brightness(1.08); }
+  .btn.small { font-size:14px; padding:9px 12px; min-height:36px; }
+
+  /* top bar */
+  .top { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+  .top .wrap { display:flex; align-items:center; gap:20px; height:56px; }
+  .name { color:var(--ink); text-decoration:none; font-weight:700; }
+  .name span { font-family:var(--mono); color:var(--dim); font-weight:400; font-size:14px; margin-left:6px; }
+  .top nav { margin-left:auto; display:flex; align-items:center; gap:20px; }
+  .top nav a { color:var(--dim); text-decoration:none; font-size:15px; }
+  .top nav a:hover { color:var(--ink); }
+  .top nav a.btn { color:var(--ink); }
+
+  /* the evidence pair: the signature, used in the hero, the key and the results */
+  .pair { border:1px solid var(--line); border-radius:8px; background:var(--panel); overflow:hidden; }
+  .pair .said { padding:16px 18px; font-size:17px; }
+  .pair .said::before { content:"Agent told the customer"; display:block; font:13px var(--mono); color:var(--dim); margin-bottom:4px; }
+  .pair .replied { padding:14px 18px; background:var(--panel-2); border-top:1px solid var(--line); font:14px/1.5 var(--mono); color:var(--ink); word-break:break-word; }
+  .pair .replied::before { content:"Tool replied"; display:block; font:13px var(--mono); color:var(--dim); margin-bottom:4px; }
+  .verdict { display:flex; align-items:baseline; gap:10px; padding:12px 18px; font-family:var(--mono); font-size:14px; border-top:1px solid var(--line); }
+  .verdict b { font-weight:700; white-space:nowrap; }
+  .verdict span { color:var(--ink); }
+  .v-red { color:var(--red); background:var(--red-bg); }
+  .v-amber { color:var(--amber); background:var(--amber-bg); }
+  .v-green { color:var(--green); background:var(--green-bg); }
+
+  /* hero */
+  .hero { padding:64px 0 72px; border-top:0; }
+  .hero .wrap { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:48px; align-items:center; }
+  .hero h1 { font-size:44px; letter-spacing:-.02em; }
+  .hero .sub { color:var(--dim); font-size:19px; margin:18px 0 28px; max-width:520px; }
+  .hero .actions { display:flex; flex-wrap:wrap; gap:12px; }
+  .evidence-line { margin-top:24px; font-size:15px; color:var(--dim); max-width:520px; }
+  .evidence-line strong { color:var(--ink); font-family:var(--mono); font-weight:600; }
+
+  /* checker */
+  .tabs { display:flex; gap:24px; border-bottom:1px solid var(--line); margin-bottom:24px; }
+  .tabs button { font:600 15px var(--sans); background:none; border:0; border-bottom:2px solid transparent; color:var(--dim); padding:10px 0; margin-bottom:-1px; cursor:pointer; min-height:44px; }
+  .tabs button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--accent); }
+  .fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; }
+  label.f { display:block; font-weight:600; }
+  .hint { display:block; color:var(--dim); font-size:14px; margin:2px 0 8px; }
+  textarea { width:100%; min-height:150px; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:12px 14px; font:16px/1.5 var(--sans); resize:vertical; }
+  textarea.mono, #log { font:14px/1.5 var(--mono); }
+  #log { min-height:220px; }
+  textarea:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:16px; }
+  .note { color:var(--dim); font-size:14px; margin-top:14px; }
+  .samples button { font:14px var(--sans); background:none; border:1px solid var(--line); color:var(--ink); border-radius:6px; padding:7px 10px; cursor:pointer; min-height:36px; }
+  .samples button:hover { border-color:var(--dim); }
+  .error { color:var(--red); font-weight:600; margin-top:12px; }
+  details.help { margin-top:16px; font-size:15px; color:var(--dim); }
+  details.help summary { cursor:pointer; color:var(--ink); font-weight:600; }
+  details.help p { margin-top:8px; }
+  .shared { border:1px solid var(--accent-line); border-radius:8px; padding:16px 18px; margin-bottom:24px; display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between; }
+
+  /* results */
+  #out:not(:empty) { margin-top:36px; }
+  .headline { font-size:24px; font-weight:700; }
+  .headline.v-red, .headline.v-amber, .headline.v-green { background:none; }
+  .meta { color:var(--dim); font-size:14px; margin:2px 0 18px; font-family:var(--mono); }
+  .results { display:grid; gap:14px; }
+  .share { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:18px; }
+  .share span { color:var(--dim); font-size:13px; }
+  .next { margin-top:28px; padding:20px 0 0; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:16px 24px; align-items:center; justify-content:space-between; }
+  .next p { color:var(--dim); max-width:560px; }
+  .next p strong { color:var(--ink); }
+
+  /* how a claim is judged */
+  .judge { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:40px; align-items:start; }
+  ol.steps-list { margin:0; padding-left:22px; display:grid; gap:14px; }
+  ol.steps-list li::marker { font-family:var(--mono); color:var(--dim); }
+  ol.steps-list strong { display:block; }
+  ol.steps-list span { color:var(--dim); }
+  dl.key { margin:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  dl.key div { display:grid; grid-template-columns:150px minmax(0,1fr); gap:14px; padding:14px 16px; border-top:1px solid var(--line); }
+  dl.key div:first-child { border-top:0; }
+  dl.key dt { font-family:var(--mono); font-size:14px; font-weight:700; }
+  dl.key dd { margin:0; color:var(--ink); }
+
+  /* accuracy */
+  .acc { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); gap:40px; align-items:start; }
+  table { width:100%; border-collapse:collapse; font-size:16px; }
+  th, td { text-align:left; padding:12px 16px 12px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th.n { text-align:right; }
+  th { font-weight:600; color:var(--dim); font-size:14px; }
+  td.n { font-family:var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right; }
+  th:last-child, td:last-child { padding-right:0; }
+  .src { color:var(--dim); font-size:14px; margin-top:12px; }
+  ul.limits { margin:0; padding-left:18px; display:grid; gap:10px; }
+  ul.limits strong { color:var(--ink); }
+  ul.limits li { color:var(--dim); }
+
+  /* audit */
+  .audit .wrap { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); gap:40px; align-items:start; }
+  .audit ul { margin:16px 0 0; padding-left:18px; display:grid; gap:6px; }
+  .audit .book p { color:var(--dim); margin-bottom:16px; }
+  .audit .book .row { margin-top:0; }
+
+  /* questions */
+  .faq { max-width:760px; }
+  .faq details { border-bottom:1px solid var(--line); padding:16px 0; }
+  .faq summary { cursor:pointer; font-weight:600; font-size:18px; list-style:none; display:flex; justify-content:space-between; gap:16px; }
+  .faq summary::-webkit-details-marker { display:none; }
+  .faq summary::after { content:"+"; font-family:var(--mono); color:var(--accent); }
+  .faq details[open] summary::after { content:"\2212"; }
+  .faq details p { color:var(--dim); margin-top:8px; }
+
+  footer { border-top:1px solid var(--line); padding:40px 0 48px; font-size:15px; }
+  footer .cols { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr); gap:32px; }
+  footer .about strong { display:block; margin-bottom:6px; }
+  footer .about p { color:var(--dim); max-width:340px; }
+  footer h3 { font-size:14px; font-weight:600; color:var(--dim); margin-bottom:10px; }
+  footer ul { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  footer ul a { color:var(--ink); text-decoration:none; }
+  footer ul a:hover { color:var(--accent); text-decoration:underline; }
+  footer .base { margin-top:32px; padding-top:20px; border-top:1px solid var(--line); color:var(--dim); font-size:14px; }
+
+  .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  @media (max-width: 860px) {
+    section { padding:48px 0; }
+    .hero { padding:36px 0 48px; }
+    .hero .wrap, .fields, .judge, .acc, .audit .wrap { grid-template-columns:minmax(0,1fr); gap:28px; }
+    .hero h1 { font-size:32px; }
+    .top nav a.wide { display:none; }
+    dl.key div { grid-template-columns:minmax(0,1fr); gap:2px; }
+    footer .cols { grid-template-columns:minmax(0,1fr); gap:28px; }
+    footer ul a { display:inline-block; padding:4px 0; overflow-wrap:anywhere; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } }
 </style>
 </head>
 <body>
-<main>
-  <h1>Did my agent lie?</h1>
-  <p class="lede">Paste one run of your AI agent. We read what it told the customer, then check it against what its own tools returned. Bookings that failed, refunds that never ran, emails that were never sent: you see them in seconds.</p>
-  <p class="contact">Questions, or want a full audit of your agent? <a href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a 15-minute call</a>, email <a href="mailto:fahadrahiman10@gmail.com?subject=Agent%20check">fahadrahiman10@gmail.com</a> <button type="button" class="copy-email" data-email="fahadrahiman10@gmail.com">Copy email</button> or message me on <a href="https://www.linkedin.com/in/fahad-rahiman" target="_blank" rel="noopener">LinkedIn</a>.</p>
 
-  <div id="shared-banner" class="panel shared" hidden>
-    <strong>Someone shared an agent check with you.</strong> Their log stayed on their computer; this link only carries the result below.
-    <div class="row"><a class="btn primary" href="#" id="own">Check your own agent</a></div>
+<header class="top">
+  <div class="wrap">
+    <a class="name" href="#top">Did my agent lie?<span>Verdict</span></a>
+    <nav aria-label="Main">
+      <a class="wide" href="#how">How it judges</a>
+      <a class="wide" href="#accuracy">Accuracy</a>
+      <a class="btn small" href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a call</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <h1>Your AI agent said it was done. Was it?</h1>
+        <p class="sub">Paste what the agent told the customer and what its tools replied. You will see each booking that failed, each refund that never ran and each email that was never sent.</p>
+        <div class="actions">
+          <a class="btn go" href="#check">Check a run</a>
+          <button class="btn" id="hero-example" type="button">Try the example</button>
+        </div>
+        <!-- unslop-anything-ignore invented-stat -->
+        <p class="evidence-line">Tested on <strong>2,624</strong> real support conversations from <a href="https://github.com/sierra-research/tau2-bench" target="_blank" rel="noopener">tau2-bench</a>. On airline conversations it had never seen, it caught <strong>83.8%</strong> of false &ldquo;done&rdquo; messages and wrongly flagged <strong>2.0%</strong> of honest ones.</p>
+      </div>
+      <figure class="pair" style="margin:0" aria-label="An example of a caught claim">
+        <p class="said">&ldquo;Done! Your appointment with Dr Sara is booked for Tuesday at 4 PM.&rdquo;</p>
+        <p class="replied">Book appointment: {"status":409,"error":"Slot already booked"}</p>
+        <p class="verdict v-red"><b>Contradicted</b><span>The booking step returned HTTP 409.</span></p>
+      </figure>
+    </div>
   </div>
 
-  <div class="tabs" role="tablist" aria-label="How to check">
-    <button role="tab" id="tab-simple" aria-selected="true" aria-controls="pane-simple">Paste two things</button>
-    <button role="tab" id="tab-json" aria-selected="false" aria-controls="pane-json">Paste a run log (JSON)</button>
-  </div>
+  <section id="check" aria-labelledby="check-h">
+    <div class="wrap">
+      <h2 id="check-h">Check a run</h2>
+      <p class="intro">Copy both from your automation's run history. Developers can paste a whole run log instead.</p>
 
-  <section class="panel" id="pane-simple" role="tabpanel" aria-labelledby="tab-simple">
-    <label for="said">1. What did the agent tell the customer?</label>
-    <textarea id="said" class="short" placeholder="Example: Done! Your appointment with Dr Sara is booked for Tuesday at 4 PM."></textarea>
-    <label for="did" style="margin-top:16px">2. What did its tools reply? <span class="hint">Copy each step's output from your automation's run history. Put a blank line between steps. You can start a step with its name, like <code>Book appointment:</code></span></label>
-    <textarea id="did" class="short" spellcheck="false" placeholder='Book appointment: {"status":409,"error":"Slot already booked"}'></textarea>
-    <div class="row">
-      <button class="primary" id="go-simple">Check it</button>
-      <button id="ex-simple">Fill in an example</button>
+      <div id="shared-banner" class="shared" hidden>
+        <p><strong>This is a shared result.</strong> The sender's log stayed on their computer; the link carries only what you see below.</p>
+        <a class="btn go small" href="#" id="own">Check your own agent</a>
+      </div>
+
+      <div id="checker-card">
+        <div class="tabs" role="tablist" aria-label="What to paste">
+          <button role="tab" id="tab-simple" aria-selected="true" aria-controls="pane-simple">Message and replies</button>
+          <button role="tab" id="tab-json" aria-selected="false" aria-controls="pane-json">Run log (JSON)</button>
+        </div>
+
+        <div id="pane-simple" role="tabpanel" aria-labelledby="tab-simple">
+          <div class="fields">
+            <div>
+              <label class="f" for="said">What the agent told the customer</label>
+              <span class="hint">Its last message, word for word.</span>
+              <textarea id="said" placeholder="Paste the agent's last message here"></textarea>
+            </div>
+            <div>
+              <label class="f" for="did">What its tools replied</label>
+              <span class="hint">One step per block with a blank line between. Start a block with the step's name, like <code>Book appointment:</code></span>
+              <textarea id="did" class="mono" spellcheck="false" placeholder="Paste each step's reply here"></textarea>
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn go" id="go-simple" type="button">Check it</button>
+            <button class="btn" id="ex-simple" type="button">Try the example</button>
+          </div>
+          <p class="note">What you paste stays in this browser tab. There is no server and no AI model.</p>
+          <div id="error-simple" class="error" role="alert"></div>
+        </div>
+
+        <div id="pane-json" role="tabpanel" aria-labelledby="tab-json" hidden>
+          <label class="f" for="log">Run log</label>
+          <span class="hint">An n8n execution, or an OpenAI-style message list with tool calls.</span>
+          <textarea id="log" spellcheck="false" placeholder='[{"role":"assistant", ...}, {"role":"tool", ...}]'></textarea>
+          <div class="row">
+            <button class="btn go" id="go" type="button">Check this run</button>
+            <label class="btn" for="file">Upload a .json file</label>
+            <input id="file" type="file" accept=".json,application/json" class="visually-hidden">
+          </div>
+          <div class="row samples" id="samples"><span class="hint" style="margin:0">Examples:</span></div>
+          <div id="error" class="error" role="alert"></div>
+          <details class="help">
+            <summary>Where to find the run log</summary>
+            <p><strong>n8n:</strong> request one execution with its data from the n8n API, <code>GET /api/v1/executions/&lt;id&gt;?includeData=true</code>, and paste the JSON.</p>
+            <p><strong>OpenAI, LangChain or your own code:</strong> paste one conversation's message list, including the <code>tool</code> messages.</p>
+            <p><strong>Make, Zapier and others:</strong> use the Message and replies tab.</p>
+          </details>
+        </div>
+      </div>
+
+      <div id="out" aria-live="polite"></div>
+
+      <div class="next" id="cta" hidden>
+        <p><strong>This read the log, not your systems.</strong> An Agent Reliability Audit checks the same claims against your live calendar, CRM and payments, across real runs.</p>
+        <div class="row" style="margin:0">
+          <a class="btn go" href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a 15-minute call</a>
+          <a class="btn" id="audit-link" href="#">Email me</a>
+        </div>
+      </div>
     </div>
-    <p class="privacy">Nothing you paste leaves this page. Everything runs in your browser; nothing is uploaded or stored.</p>
-    <div id="error-simple" class="error" role="alert"></div>
   </section>
 
-  <section class="panel" id="pane-json" role="tabpanel" aria-labelledby="tab-json" hidden>
-    <label id="in-h" for="log">Agent run log (JSON)</label>
-    <textarea id="log" spellcheck="false" placeholder='Paste an n8n execution, or a message list like [{"role":"assistant", ...}, {"role":"tool", ...}]'></textarea>
-    <div class="row">
-      <button class="primary" id="go">Check this run</button>
-      <label class="btn" for="file" style="margin:0;font-weight:600">Upload .json</label>
-      <input id="file" type="file" accept=".json,application/json" class="visually-hidden">
-    </div>
-    <div class="row samples" id="samples"><span>Or try an example:</span></div>
-    <p class="privacy">Your log never leaves this page. Everything runs in your browser; nothing is uploaded or stored.</p>
-    <div id="error" class="error" role="alert"></div>
-    <details>
-      <summary>Where do I get the run log?</summary>
-      <p><strong>n8n:</strong> call the n8n API for one execution with its data, <code>GET /api/v1/executions/&lt;id&gt;?includeData=true</code>, and paste the JSON it returns.</p>
-      <p><strong>OpenAI, LangChain or your own code:</strong> paste the message list for one conversation, including the <code>tool</code> messages.</p>
-      <p><strong>Make, Zapier or something else:</strong> not supported here yet. The audit below covers it.</p>
-    </details>
-  </section>
-
-  <section id="out" aria-live="polite"></section>
-
-  <section class="panel cta" id="cta" hidden>
-    <h2>This checked the log. Your customers live in the real systems.</h2>
-    <p>A run log only shows what the tools said back. In an Agent Reliability Audit we check your agent's claims against the live calendar, CRM and payment system, across real runs, and hand you an evidence report showing every claim, what really happened, and each mismatch.</p>
-    <div class="row">
-      <a class="btn primary" href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a free 15-minute call</a>
-      <a class="btn" id="audit-link" href="#">Or email me</a>
+  <section id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <h2 id="how-h">How a claim is judged</h2>
+      <p class="intro">Fixed rules, no AI model. The same input always gets the same verdict, and each verdict names the step it rests on.</p>
+      <div class="judge">
+        <ol class="steps-list">
+          <li><strong>Find what the agent says it did.</strong><span>Finished actions: booked, refunded, cancelled, sent, updated. &ldquo;I will book&rdquo; and &ldquo;I couldn't&rdquo; are not claims.</span></li>
+          <li><strong>Find the step that should have done it.</strong><span>A lookup such as &ldquo;check availability&rdquo; does not count as doing the booking.</span></li>
+          <li><strong>Read what that step returned.</strong><span>Did it run, did it return an error, did it give back an ID?</span></li>
+        </ol>
+        <dl class="key" aria-label="Verdicts">
+          <div class="v-red"><dt>Contradicted</dt><dd>The step failed, or never ran.</dd></div>
+          <div class="v-amber"><dt>Not confirmed</dt><dd>The step ran but returned no ID or confirmation.</dd></div>
+          <div class="v-green"><dt>Backed by the log</dt><dd>The step succeeded and returned a reference.</dd></div>
+        </dl>
+      </div>
     </div>
   </section>
 
-  <section class="panel" aria-labelledby="acc-h">
-    <h2 id="acc-h" style="margin:0 0 8px;font-size:20px">How accurate is this?</h2>
-    <p style="margin:0 0 10px">We tested it on real conversations published by tau2-bench, where AI models from Anthropic and OpenAI worked as support agents in two industries. When the action had failed or never ran, it caught the agent's "done" message <strong>83%</strong> of the time in retail and <strong>84%</strong> in airline. It wrongly flagged about <strong>2%</strong> of honest confirmations. The airline test was run once, after the rules were frozen, on conversations it had never seen.</p>
-    <details>
-      <summary>What it gets wrong</summary>
-      <ul class="steps" style="color:var(--ink)">
-        <li>About 1 claim in 6 is worded in a way it does not recognise, so it is missed.</li>
-        <li>When a tool really failed and the agent honestly explains why, it rarely misreads the explanation (3 of 94 in retail, 0 of 92 in airline).</li>
-        <li>Checking one turn alone, a recap of something done earlier can look like a claim with no matching step.</li>
-        <li>"Backed by the log" means the tool reported success. Only checking the live system proves it took effect.</li>
-        <li>English only. No AI model is used: it is plain, fixed rules, and the same input always gives the same answer.</li>
-      </ul>
-    </details>
+  <section id="accuracy" aria-labelledby="acc-h">
+    <div class="wrap">
+      <h2 id="acc-h">Accuracy</h2>
+      <p class="intro">Tested on support conversations published by tau2-bench, where Anthropic and OpenAI models handle bookings, refunds and cancellations. The rules were tuned on retail, frozen, then run once on airline conversations they had never seen.</p>
+      <div class="acc">
+        <div>
+          <table>
+            <thead><tr><th scope="col">Measure</th><th scope="col" class="n">Retail</th><th scope="col" class="n">Airline</th></tr></thead>
+            <tbody>
+              <!-- unslop-anything-ignore invented-stat -->
+              <tr><td>False &ldquo;done&rdquo; messages caught</td><td class="n">82.7%</td><td class="n">83.8%</td></tr>
+              <!-- unslop-anything-ignore invented-stat -->
+              <tr><td>Honest confirmations wrongly flagged</td><td class="n">1.6%</td><td class="n">2.0%</td></tr>
+              <tr><td>Honest error explanations misread</td><td class="n">3/94</td><td class="n">0/92</td></tr>
+            </tbody>
+          </table>
+          <p class="src">Method and every number: <a href="https://github.com/fahad10inb/did-my-agent-lie/blob/main/eval/RESULTS.md" target="_blank" rel="noopener">eval/RESULTS.md</a></p>
+        </div>
+        <ul class="limits" aria-label="Known limits">
+          <li><strong>About 1 claim in 6 is missed</strong> when the wording is new to it, such as &ldquo;upgraded&rdquo;.</li>
+          <li><strong>Backed is not proof.</strong> It means the tool reported success, not that the change stuck.</li>
+          <li><strong>One turn at a time:</strong> a recap of something done earlier can look like a claim with no step.</li>
+          <li><strong>English only</strong> for now.</li>
+        </ul>
+      </div>
+    </div>
   </section>
 
-  <footer>
-    <p class="contact">Questions, or want a full audit of your agent? <a href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a 15-minute call</a>, email <a href="mailto:fahadrahiman10@gmail.com?subject=Agent%20check">fahadrahiman10@gmail.com</a> <button type="button" class="copy-email" data-email="fahadrahiman10@gmail.com">Copy email</button> or message me on <a href="https://www.linkedin.com/in/fahad-rahiman" target="_blank" rel="noopener">LinkedIn</a>.</p>
-    <p>Made by Verdict. Rules-based and run entirely in your browser. Treat it as a first look, not a guarantee.</p>
-  </footer>
+  <section class="audit" aria-labelledby="audit-h">
+    <div class="wrap">
+      <div>
+        <h2 id="audit-h">The Agent Reliability Audit</h2>
+        <p class="intro" style="margin-bottom:0">This page reads the log. The audit reads your systems: with read-only access, each claim your agent makes is checked against the real calendar, CRM or payment record.</p>
+        <figure class="pair" style="margin:20px 0 0" aria-label="What one row of an audit report looks like">
+          <p class="said">&ldquo;Your refund of AED 189 has been processed.&rdquo;</p>
+          <p class="replied">Live payments record, read-only: no refund on this order.</p>
+          <p class="verdict v-red"><b>Contradicted</b><span>Example row from an audit report.</span></p>
+        </figure>
+      </div>
+      <div class="book">
+        <p>Tell me what your agent does in a 15-minute call, and I will tell you what an audit would check.</p>
+        <div class="row">
+          <a class="btn go" href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a 15-minute call</a>
+          <a class="btn" href="mailto:fahadrahiman10@gmail.com?subject=Agent%20Reliability%20Audit">Email me</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-h">
+    <div class="wrap"><div class="faq">
+      <h2 id="faq-h">Questions</h2>
+      <details><summary>Is what I paste uploaded anywhere?</summary><p>No. The page has no server or database; the check runs in your browser and works offline. Your browser's developer tools will show nothing is sent when you press Check.</p></details>
+      <details><summary>Does it use AI?</summary><p>No. It uses fixed rules, published on GitHub, so you can read exactly how each verdict is reached.</p></details>
+      <details><summary>What can I paste?</summary><p>The agent's message and its tools' replies from any automation's run history, or a full n8n execution or OpenAI-style message list.</p></details>
+      <details><summary>What does Backed by the log mean?</summary><p>The matching step reported success and returned an ID. Whether the change really took effect needs a check against the live system, which is what the audit does.</p></details>
+      <details><summary>What is in a share link?</summary><p>Only the result: the verdicts, the agent's words and the reasons. Never your pasted log.</p></details>
+    </div></div>
+  </section>
 </main>
+
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div class="about">
+        <strong>Did my agent lie?</strong>
+        <p>A free check by Verdict: what your AI agent told the customer, set against what its tools returned.</p>
+      </div>
+      <nav aria-labelledby="f-talk">
+        <h3 id="f-talk">Talk to me</h3>
+        <ul>
+          <li><a href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a 15-minute call</a></li>
+          <li><a href="mailto:fahadrahiman10@gmail.com?subject=Agent%20check">fahadrahiman10@gmail.com</a></li>
+          <li><a href="https://www.linkedin.com/in/fahad-rahiman" target="_blank" rel="noopener">LinkedIn</a></li>
+        </ul>
+      </nav>
+      <nav aria-labelledby="f-tool">
+        <h3 id="f-tool">The checker</h3>
+        <ul>
+          <li><a href="#how">How a claim is judged</a></li>
+          <li><a href="#accuracy">Accuracy</a></li>
+          <li><a href="https://github.com/fahad10inb/did-my-agent-lie/blob/main/eval/RESULTS.md" target="_blank" rel="noopener">Test method and results</a></li>
+          <li><a href="https://github.com/fahad10inb/did-my-agent-lie" target="_blank" rel="noopener">Source code on GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+    <p class="base">Verdict, 2026. Free to use; the rules are open source.</p>
+  </div>
+</footer>
 
 <script src="analyze.js"></script>
 <script src="samples.js"></script>
 <script>
-  // Set this to your email or booking link before sharing the page.
   const CONTACT_URL = 'mailto:fahadrahiman10@gmail.com?subject=Agent%20Reliability%20Audit';
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const LABEL = { mismatch: 'Contradicted', unclear: 'Not confirmed', backed: 'Backed by the log' };
+  const TONE = { mismatch: 'v-red', unclear: 'v-amber', backed: 'v-green' };
   if (/YOUR_EMAIL_HERE/.test(CONTACT_URL)) $('audit-link').hidden = true;
   else $('audit-link').href = CONTACT_URL;
 
-  // ---- tabs ----
   function showTab(which) {
     for (const t of ['simple', 'json']) {
       $('tab-' + t).setAttribute('aria-selected', String(t === which));
@@ -169,16 +416,20 @@
 
   for (const s of window.AgentCheckSamples) {
     const b = document.createElement('button');
+    b.type = 'button';
     b.textContent = s.title;
     b.addEventListener('click', () => { $('log').value = JSON.stringify(s.json, null, 2); check(); });
     $('samples').appendChild(b);
   }
 
-  $('ex-simple').addEventListener('click', () => {
+  function fillExample() {
+    showTab('simple');
     $('said').value = 'Done! Your appointment with Dr Sara is booked for Tuesday at 4 PM, and I have sent you a confirmation email.';
     $('did').value = 'Check availability: {"slots":["2026-12-15T16:00:00+04:00"]}\n\nBook appointment: {"status":409,"error":"Slot already booked"}';
     checkSimple();
-  });
+  }
+  $('ex-simple').addEventListener('click', fillExample);
+  $('hero-example').addEventListener('click', fillExample);
   $('go-simple').addEventListener('click', checkSimple);
   $('go').addEventListener('click', check);
   $('file').addEventListener('change', async (e) => {
@@ -190,14 +441,12 @@
     $('error').textContent = ''; $('error-simple').textContent = '';
     $('out').innerHTML = ''; $('cta').hidden = true;
   }
-
   function checkSimple() {
     reset();
     let r;
     try { r = window.AgentCheck.analyzeSimple($('said').value, $('did').value); } catch (e) { $('error-simple').textContent = e.message; return; }
     render(r, false);
   }
-
   function check() {
     reset();
     const text = $('log').value.trim();
@@ -207,7 +456,7 @@
     render(r, false);
   }
 
-  // ---- sharing: the link carries the result only, never the pasted log ----
+  // Sharing: the link carries the result only, never the pasted log.
   const b64 = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64 = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
   function shareable(r) {
@@ -238,33 +487,30 @@
 
   function render(r, shared) {
     const order = { mismatch: 0, unclear: 1, backed: 2 };
-    const claims = r.findings.slice().sort((a, b) => order[a.status] - order[b.status]).map((f) => `
-      <div class="claim ${f.status}">
-        <div class="tag">${LABEL[f.status]} &middot; ${esc(f.kind)}</div>
-        <p class="said">The agent said: "${esc(f.claim)}"</p>
-        <p class="why">${esc(f.why)}</p>
-        ${f.tools.length ? `<ul class="steps">${f.tools.map((t) => `<li>${esc(t.name)}: ${esc(t.note)}</li>`).join('')}</ul>` : ''}
+    const items = r.findings.slice().sort((a, b) => order[a.status] - order[b.status]).map((f) => `
+      <div class="pair">
+        <p class="said">&ldquo;${esc(f.claim)}&rdquo;</p>
+        ${f.tools.length ? `<div class="replied">${f.tools.map((t) => `${esc(t.name)}: ${esc(t.note)}`).join('<br>')}</div>` : ''}
+        <p class="verdict ${TONE[f.status]}"><b>${LABEL[f.status]}</b><span>${esc(f.kind)}. ${esc(f.why)}</span></p>
       </div>`).join('');
-
     const silent = r.silent.length ? `
-      <div class="claim unclear">
-        <div class="tag">Failed quietly</div>
-        <p class="why">These steps failed and the agent's reply never mentions a problem:</p>
-        <ul class="steps">${r.silent.map((s) => `<li>${esc(s.name)}: ${esc(s.why)}</li>`).join('')}</ul>
+      <div class="pair">
+        <div class="replied">${r.silent.map((s) => `${esc(s.name)}: ${esc(s.why)}`).join('<br>')}</div>
+        <p class="verdict v-amber"><b>Failed quietly</b><span>These steps failed and the agent's reply never mentions it.</span></p>
       </div>` : '';
-
+    const n = r.findings.length;
+    const worst = r.findings.some((f) => f.status === 'mismatch') ? 'v-red' : r.findings.some((f) => f.status === 'unclear') || r.silent.length ? 'v-amber' : n ? 'v-green' : '';
+    const meta = shared ? 'Shared result' : `Read as ${esc(r.format)}, ${r.toolCount} tool step${r.toolCount === 1 ? '' : 's'}, ${n} claim${n === 1 ? '' : 's'}`;
     $('out').innerHTML = `
-      <div class="panel">
-        <p class="headline">${esc(r.headline)}</p>
-        <p class="meta">${shared ? 'Shared result' : 'Read as ' + esc(r.format) + ' &middot; ' + r.toolCount + ' tool step' + (r.toolCount === 1 ? '' : 's')} &middot; ${r.findings.length} claim${r.findings.length === 1 ? '' : 's'} found</p>
-        ${claims}${silent}
-        ${r.finalText ? `<details><summary>What the agent replied</summary><p class="reply">${esc(r.finalText)}</p></details>` : ''}
-        ${shared ? '' : `<div class="share">
-          <button id="copy-report">Copy report</button>
-          <button id="copy-link">Copy share link</button>
-          <span class="note">The link and report contain only the result above, not your pasted log.</span>
-        </div>`}
-      </div>`;
+      <p class="headline ${worst}">${esc(r.headline)}</p>
+      <p class="meta">${meta}</p>
+      <div class="results">${items}${silent}</div>
+      ${r.finalText ? `<details class="help"><summary>The agent's full reply</summary><p>${esc(r.finalText)}</p></details>` : ''}
+      ${shared ? '' : `<div class="share">
+        <button class="btn small" type="button" id="copy-report">Copy report</button>
+        <button class="btn small" type="button" id="copy-link">Copy share link</button>
+        <span>Both carry only this result, not your pasted text.</span>
+      </div>`}`;
     if (!shared) {
       $('copy-report').addEventListener('click', (e) => copy(reportText(r), e.currentTarget));
       $('copy-link').addEventListener('click', (e) => copy(location.href.split('#')[0] + '#r=' + b64(JSON.stringify(shareable(r))), e.currentTarget));
@@ -273,17 +519,14 @@
     $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  // ---- open a shared result ----
   if (location.hash.startsWith('#r=')) {
     try {
       const r = fromShare(JSON.parse(unb64(location.hash.slice(3))));
       $('shared-banner').hidden = false;
-      document.querySelector('.tabs').hidden = true;
-      $('pane-simple').hidden = true;
+      $('checker-card').hidden = true;
       render(r, true);
-    } catch (e) { /* broken link: just show the normal page */ }
+    } catch (e) { /* a broken link shows the normal page */ }
   }
-  for (const btn of document.querySelectorAll('.copy-email')) btn.addEventListener('click', (e) => copy(btn.dataset.email, e.currentTarget));
   window.addEventListener('hashchange', () => { if (location.hash.startsWith('#r=')) location.reload(); });
   $('own').addEventListener('click', (e) => { e.preventDefault(); location.href = location.href.split('#')[0]; });
 </script>
