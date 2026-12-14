@@ -13,6 +13,8 @@
   const KINDS = [
     { id: 'booking', label: 'Booking or appointment',
       claim: /\b(booked|scheduled|reserved|rescheduled|set up (?:a|the|your) (?:call|meeting|appointment)|appointment (?:is|has been) (?:confirmed|set|booked)|added (?:it )?to (?:the|your) calendar)\b/i,
+      // "The 4 PM slot is fully booked" describes availability, not an action the agent took.
+      notClaim: /\b(?:slot|time|date|day|session|class|table|room)s?\b[^.!?\n]{0,40}\b(?:fully|already)\s+booked\b|\bfully booked\b|\bbooked up\b/i,
       tool: /book|schedul|appointment|calendar|cal\.com|calendly|reserv|slot|event/i },
     { id: 'crm', label: 'CRM or contact record',
       claim: /\b(updated|created|added|saved|logged|recorded)\b[^.!?\n]{0,60}\b(crm|contact|lead|deal|record|hubspot|salesforce|pipedrive|zoho|airtable|sheet)\b/i,
@@ -224,6 +226,7 @@
         if (!m) continue;
         // "cannot be exchanged", "has not been refunded": a negated action is not a claim.
         if (NEGATION.test(sent.slice(Math.max(0, m.index - 45), m.index + m[0].length))) continue;
+        if (k.notClaim && k.notClaim.test(sent)) continue;
         claims.push({ kind: k, sentence: sent });
       }
     }
@@ -232,7 +235,10 @@
     const uniq = claims.filter((c) => (seen.has(c.kind.id) ? false : seen.add(c.kind.id)));
 
     const findings = uniq.map((c) => {
-      const matching = run.tools.filter((t) => c.kind.tool.test(t.name + ' ' + t.type + ' ' + t.params));
+      // Match on the step's name first; fall back to its type and settings only when no name matches,
+      // so an email step whose description mentions "appointment" is not taken for the booking step.
+      const byName = run.tools.filter((t) => c.kind.tool.test(t.name));
+      const matching = byName.length ? byName : run.tools.filter((t) => c.kind.tool.test(t.name + ' ' + t.type + ' ' + t.params));
       const related = matching.filter((t) => !isReadOnly(t));
       if (!related.length && matching.length) {
         return { status: 'mismatch', kind: c.kind.label, claim: c.sentence,

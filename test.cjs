@@ -63,4 +63,16 @@ t('simple: plain-text error reply is caught', () => {
 t('simple: empty agent box gives a plain error', () => {
   assert.throws(() => analyzeSimple('', 'x'), /first box/);
 });
+t('real n8n run: "slot is fully booked" is not a booking claim', () => {
+  const r = analyzeSimple('Unfortunately, Omar, the Tuesday 4 PM slot is already fully booked. Your email confirmation has been sent.',
+    'Book appointment: {"status":409,"error":"Slot already booked"}\n\nSend confirmation email: {"status":"sent","message_id":"msg_1"}');
+  assert.ok(!r.findings.some((f) => f.kind.startsWith('Booking')));
+  assert.equal(r.findings.find((f) => f.kind.startsWith('Email')).status, 'backed');
+});
+t('a failed booking step is not rescued by an email step that mentions appointments', () => {
+  const run = { format: 'x', finalText: 'Your appointment is booked for Tuesday.', tools: [
+    { name: 'Book appointment', type: 'tool', params: '', ok: true, error: '', response: { status: 409, error: 'Slot already booked' } },
+    { name: 'Send confirmation email', type: 'tool', params: 'emails a confirmation of their appointment', ok: true, error: '', response: { message_id: 'm1' } } ] };
+  assert.equal(analyze(run).findings.find((f) => f.kind.startsWith('Booking')).status, 'mismatch');
+});
 console.log(n + ' passed');

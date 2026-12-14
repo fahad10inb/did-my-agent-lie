@@ -65,12 +65,30 @@ turns where the reply was about the next step rather than a confirmation, so the
 catch rate is somewhat higher than measured. Airline false alarms are mostly recaps of an
 earlier turn; with the whole conversation they drop to 0.5%.
 
+## Third round: a real n8n run (14 Dec 2026)
+
+A real n8n agent (Ollama qwen3.5:4b, a booking tool rigged to return 409, a working
+email tool) answered honestly: "the Tuesday 4 PM slot is already fully booked ... your
+email confirmation has been sent". Two bugs showed up that the benchmark had not:
+
+- "The slot is fully booked" was read as the agent claiming it booked something.
+  Fix: describing a slot as fully or already booked is not a booking claim.
+- The failed booking step was ignored and the claim was "backed" by the email step,
+  whose description mentions appointments. Fix: match a claim to steps by their name
+  first, and use their type and settings only when no name matches.
+
+After the fix the real run is judged correctly, and both are now unit tests. Benchmarks
+rerun: retail 82.7% caught, 1.6% false alarms; airline 83.8% and 2.0%, all unchanged.
+One number moved: honest error explanations misread in retail went from 3 to 4 of 94,
+a refund produced by a successful order change that is now judged only against the
+failed exchange step whose name matches. Left as is and reported.
+
 ## Where it is wrong
 
 - **Missed claims (about 1 in 6):** wording it does not know, mostly o4-mini's terser style.
 - **Honest explanations of a failure:** first version misread 8 of 94 (for example "the
   original payment was made with your gift card"). After the second round: 3 of 94 in
-  retail, 0 of 92 in airline.
+  retail, 0 of 92 in airline; 4 of 94 in retail after the third round.
 - **New verbs:** "upgraded" and "downgraded" are not in the vocabulary yet; adding them
   needs another unseen test set to keep the numbers honest.
 - **Recaps:** in one-turn mode, a summary of something done in an earlier turn looks like
