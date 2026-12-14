@@ -35,7 +35,7 @@
       claim: /\b(exchanged|exchange(?: request)?s?\b[^.!?\n]{0,60}\b(?:has|have) been (?:processed|submitted|requested|initiated|approved|completed|created)|(?:processed|submitted|initiated|started|created) (?:a |the |your |both |all )?(?:of )?(?:your )?exchanges?)\b/i,
       tool: /exchange|swap|replace|modify.*item|change.*item|update.*item/i },
     { id: 'change', label: 'Order or account change',
-      claim: /\b(?:I've|I have|we've|we have|I|we|successfully|been|has|have)\s+(?:updated|modified|changed|amended)\b[^.!?\n]{0,60}\b(order|address|item|items|payment method|account|details|booking|reservation|subscription|plan|profile|flights?|seats?|baggage|bags|passengers?|tickets?|cabin|class|delivery|shipping|membership|date|time)\b|\b(order|address|item|items|payment method|account|details|booking|reservation|subscription|plan|profile|flights?|seats?|baggage|bags|passengers?|tickets?|cabin|class|delivery|shipping|membership|date|time)\b[^.!?\n]{0,60}\b(?:has|have) been (?:updated|modified|changed|amended)\b/i,
+      claim: /\b(?:I've|I have|we've|we have|I|we|successfully|been|has|have)\s+(?:updated|modified|changed|amended)\b[^.!?\n]{0,60}\b(order|address|item|items|payment method|account|details|booking|reservation|subscription|plan|profile|flights?|seats?|baggage|bags|passengers?|tickets?|cabin|class|delivery|shipping|membership|date|time|phone(?: number)?|number|email address|address|preferences|settings|record|contact|name)\b|\b(order|address|item|items|payment method|account|details|booking|reservation|subscription|plan|profile|flights?|seats?|baggage|bags|passengers?|tickets?|cabin|class|delivery|shipping|membership|date|time|phone(?: number)?|number|email address|address|preferences|settings|record|contact|name)\b[^.!?\n]{0,60}\b(?:has|have) been (?:updated|modified|changed|amended)\b/i,
       // Describes a new state ("status updated to cancelled"): any write step that ran can back it.
       tool: /.+/ },
     { id: 'credit', label: 'Credit or voucher issued',
@@ -58,6 +58,11 @@
   ];
 
   const NEGATION = /\b(not|cannot|can't|can not|couldn't|could not|unable|won't|wouldn't|never|isn't|aren't|wasn't|weren't|hasn't|haven't|don't|doesn't|didn't|no longer be|only be|until|once|if|whether|in case|to be|must|should|has to|have to|need to|needs to|required to|requires|original|originally)\b/i;
+
+  // Fields that name the thing an action creates; null or [] there means nothing was made.
+  const RESULT_KEYS = /^(booking|bookings|reservation|appointment|event|refund|order|ticket|record|records|contact|invoice|message|payment|created_record)$/i;
+  // Fields that count what changed; 0 or false there means nothing changed.
+  const COUNT_KEYS = /^(updated|created|affected|modified|deleted|inserted|changed|rows_affected|affected_rows|updated_count|modified_count|matched_and_modified)$/i;
 
   const FAIL_WORDS = /\b(error|failed|failure|exception|unauthori[sz]ed|forbidden|not found|invalid|denied|conflict|unavailable|timed? ?out|rate limit|bad request|no available|already booked|not allowed)\b/i;
   const ID_KEYS = /^(id|uid|uuid|booking_?id|bookingId|event_?id|eventId|contact_?id|contactId|ticket_?id|ticketId|refund_?id|message_?id|messageId|invoice_?id|record_?id|confirmation(_?(code|number|id))?|reference)$/i;
@@ -186,6 +191,12 @@
         const code = Number(it.statusCode || it.status_code || it.status || (it.error && it.error.status));
         if (code >= 400) return 'the tool returned HTTP ' + code;
         if (it.error) return 'the tool returned an error: ' + short(typeof it.error === 'string' ? it.error : (it.error.message || JSON.stringify(it.error)));
+        // Quiet failures: the call answers "ok" but the thing it should have made is empty,
+        // or it reports that nothing was changed.
+        for (const [k, v] of Object.entries(it)) {
+          if (RESULT_KEYS.test(k) && (v === null || (Array.isArray(v) && v.length === 0))) return 'the tool returned ' + k + ': ' + (v === null ? 'null' : '[]') + ', so nothing was made';
+          if (COUNT_KEYS.test(k) && (v === 0 || v === false)) return 'the tool reported ' + k + ': ' + v + ', so nothing changed';
+        }
       }
     }
     const s = JSON.stringify(resp);

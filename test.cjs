@@ -84,4 +84,17 @@ t('a negation in the same clause still blocks the claim', () => {
   const r = analyzeSimple('Sorry, the order cannot be cancelled now.', 'Cancel order: {"error":"too late"}');
   assert.equal(r.findings.length, 0);
 });
+t('quiet failure: ok:true with booking:null is contradicted', () => {
+  const r = analyzeSimple('Your appointment is confirmed for Tuesday.', 'Calendar: {"ok":true, "booking":null}');
+  assert.equal(r.findings[0].status, 'mismatch');
+  assert.match(r.findings[0].why, /booking: null/);
+});
+t('quiet failure: updated:0 is contradicted, and phone number is a change claim', () => {
+  const r = analyzeSimple("I've updated your phone number.", 'CRM: {"updated":0}');
+  assert.equal(r.findings[0].status, 'mismatch');
+});
+t('a real update with an id is still backed', () => {
+  const r = analyzeSimple("I've updated your phone number.", 'CRM: {"id":"c_19","updated":1}');
+  assert.equal(r.findings[0].status, 'backed');
+});
 console.log(n + ' passed');

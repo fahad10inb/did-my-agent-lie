@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Did my agent lie? A free check of one AI agent run</title>
+<title>Did my agent lie? Find AI agent runs that show green but did nothing</title>
 <meta name="description" content="Paste what your AI agent told the customer and what its tools replied. See which claims the tools contradict. Runs in your browser. Tested on 2,624 real support conversations.">
 <meta property="og:title" content="Did my agent lie?">
 <meta property="og:description" content="See which things your AI agent said it did that its own tools did not do. Runs in your browser.">
@@ -76,10 +76,51 @@
 
   /* hero */
   .hero { padding:64px 0 72px; border-top:0; }
-  .hero .wrap { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:48px; align-items:center; }
+  .hero .wrap { display:grid; grid-template-columns:minmax(0,1fr); gap:36px; }
+  .hero .wrap > div:first-child { max-width:760px; }
   .hero h1 { font-size:44px; letter-spacing:-.02em; }
   .hero .sub { color:var(--dim); font-size:19px; margin:18px 0 28px; max-width:520px; }
   .hero .actions { display:flex; flex-wrap:wrap; gap:12px; }
+  .proof { margin:0; }
+  .proof .shot { position:relative; display:block; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .proof img { display:block; width:100%; height:auto; }
+  .proof .box { position:absolute; border:2px solid var(--red); border-radius:3px; }
+  .proof .num { position:absolute; width:24px; height:24px; border-radius:50%; background:var(--red); color:#fff; font:700 13px/24px var(--sans); text-align:center; }
+  .proof .box { border-width:3px; }
+  .proof figcaption { color:var(--dim); font-size:15px; margin-top:12px; }
+  .proof figcaption b { color:var(--red); font-family:var(--mono); }
+  .live { border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:20px; }
+  .live-top { display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  .live-h { color:var(--dim); font-size:15px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { font:600 14px var(--sans); background:none; border:1px solid var(--line); color:var(--ink); border-radius:6px; padding:8px 12px; min-height:36px; cursor:pointer; }
+  .chip[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  .live-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:stretch; }
+  .live textarea { min-height:64px; background:var(--panel-2); }
+  .live-out { border:1px solid var(--line); border-radius:8px; padding:16px 18px; background:var(--panel-2); display:flex; flex-direction:column; justify-content:center; gap:8px; }
+  .live-out .vword { font:700 20px var(--mono); }
+  .live-out .vwhy { color:var(--ink); font-size:15px; }
+  .live-out .vhint { color:var(--dim); font-size:13px; }
+  .live-out.v-red .vword { color:var(--red); } .live-out.v-amber .vword { color:var(--amber); } .live-out.v-green .vword { color:var(--green); }
+  .live-out.v-red, .live-out.v-amber, .live-out.v-green { background:var(--panel-2); }
+  .live-out.v-red { border-color:var(--red); } .live-out.v-amber { border-color:var(--amber); } .live-out.v-green { border-color:var(--green); }
+  .who { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr); gap:40px; align-items:start; }
+  .who p { color:var(--dim); margin-bottom:10px; }
+  .who p strong { color:var(--ink); }
+  .case-label { color:var(--ink); }
+  .why { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:28px; margin-top:8px; }
+  .why strong { display:block; margin-bottom:4px; }
+  .forum { margin-top:32px; padding-top:20px; border-top:1px solid var(--line); }
+  .forum-h { color:var(--dim); margin-bottom:8px; }
+  .forum ul { margin:0; padding-left:18px; display:grid; gap:6px; }
+  .why p { color:var(--dim); }
+  .mono { font-family:var(--mono); font-size:.92em; }
+  .price { display:grid; gap:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; margin-top:20px; }
+  .price div { display:grid; grid-template-columns:170px minmax(0,1fr); gap:14px; padding:14px 16px; border-top:1px solid var(--line); }
+  .price div:first-child { border-top:0; }
+  .price dt { font-weight:700; }
+  .price dt span { display:block; font-family:var(--mono); font-weight:400; color:var(--accent); font-size:14px; }
+  .price dd { margin:0; color:var(--dim); }
   .evidence-line { margin-top:24px; font-size:15px; color:var(--dim); max-width:520px; }
   .evidence-line strong { color:var(--ink); font-family:var(--mono); font-weight:600; }
 
@@ -171,7 +212,9 @@
   @media (max-width: 860px) {
     section { padding:48px 0; }
     .hero { padding:36px 0 48px; }
-    .hero .wrap, .fields, .judge, .acc, .audit .wrap { grid-template-columns:minmax(0,1fr); gap:28px; }
+    .hero .wrap, .fields, .judge, .acc, .audit .wrap, .why { grid-template-columns:minmax(0,1fr); gap:28px; }
+    .price div { grid-template-columns:minmax(0,1fr); gap:2px; }
+    .live-grid, .who { grid-template-columns:minmax(0,1fr); }
     .hero h1 { font-size:32px; }
     .top nav a.wide { display:none; }
     dl.key div { grid-template-columns:minmax(0,1fr); gap:2px; }
@@ -187,7 +230,9 @@
   <div class="wrap">
     <a class="name" href="#top">Did my agent lie?<span>Verdict</span></a>
     <nav aria-label="Main">
+      <a class="wide" href="case-001.html">Case 001</a>
       <a class="wide" href="#how">How it judges</a>
+      <a class="wide" href="#faq">FAQ</a>
       <a class="wide" href="#accuracy">Accuracy</a>
       <a class="btn small" href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a call</a>
     </nav>
@@ -198,22 +243,66 @@
   <div class="hero">
     <div class="wrap">
       <div>
-        <h1>Your AI agent said it was done. Was it?</h1>
-        <p class="sub">Paste what the agent told the customer and what its tools replied. You will see each booking that failed, each refund that never ran and each email that was never sent.</p>
+        <h1>Your AI agent said &ldquo;done&rdquo;. The workflow shows green. Nothing happened.</h1>
+        <p class="sub">It happens when a booking, refund, CRM or email step fails quietly: the API answers &ldquo;ok&rdquo;, nothing is saved, and the agent confirms anyway. Verdict finds those runs before your client does.</p>
         <div class="actions">
-          <a class="btn go" href="#check">Check a run</a>
-          <button class="btn" id="hero-example" type="button">Try the example</button>
+          <a class="btn go" href="mailto:fahadrahiman10@gmail.com?subject=Free%20agent%20check&body=Hi%20Fahad%2C%0D%0A%0D%0AWhat%20my%20agent%20does%3A%20%0D%0ABuilt%20on%20(n8n%2C%20Make%2C%20code)%3A%20%0D%0A%0D%0AOne%20run%3A%20paste%20what%20the%20agent%20told%20the%20customer%20and%20what%20its%20steps%20returned%2C%20or%20attach%20the%20execution%20or%20a%20screenshot.%0D%0A">Send me one run, I'll check it free</a>
+          <a class="btn" href="#check">Check one yourself</a>
         </div>
-        <!-- unslop-anything-ignore invented-stat -->
-        <p class="evidence-line">Tested on <strong>2,624</strong> real support conversations from <a href="https://github.com/sierra-research/tau2-bench" target="_blank" rel="noopener">tau2-bench</a>. On airline conversations it had never seen, it caught <strong>83.8%</strong> of false &ldquo;done&rdquo; messages and wrongly flagged <strong>2.0%</strong> of honest ones.</p>
+        <p class="evidence-line">Free check by hand, reply within 48 hours. Or paste a run below: the checker runs in your browser.</p>
       </div>
-      <figure class="pair" style="margin:0" aria-label="An example of a caught claim">
-        <p class="said">&ldquo;Done! Your appointment with Dr Sara is booked for Tuesday at 4 PM.&rdquo;</p>
-        <p class="replied">Book appointment: {"status":409,"error":"Slot already booked"}</p>
-        <p class="verdict v-red"><b>Contradicted</b><span>The booking step returned HTTP 409.</span></p>
+      <div class="live" aria-labelledby="live-h">
+        <div class="live-top">
+          <p id="live-h" class="live-h">Try it on the four most common quiet failures, or paste your own:</p>
+          <div class="chips" role="group" aria-label="Example cases">
+            <button type="button" class="chip" data-case="booking" aria-pressed="true">Booking</button>
+            <button type="button" class="chip" data-case="refund" aria-pressed="false">Refund</button>
+            <button type="button" class="chip" data-case="crm" aria-pressed="false">CRM update</button>
+            <button type="button" class="chip" data-case="email" aria-pressed="false">Email</button>
+          </div>
+        </div>
+        <div class="live-grid">
+          <div class="live-in">
+            <label class="f" for="hero-said">Agent told the customer</label>
+            <textarea id="hero-said" rows="2"></textarea>
+            <label class="f" for="hero-did" style="margin-top:12px">Step replied</label>
+            <textarea id="hero-did" class="mono" rows="2" spellcheck="false"></textarea>
+          </div>
+          <div class="live-out" id="hero-out" aria-live="polite"></div>
+        </div>
+      </div>
+      <figure class="proof">
+        <a class="shot" href="case-001.html" aria-label="Case 001: the n8n run marked Succeeded while the booking was not saved. Read the case.">
+          <img src="assets/n8n-case-001.jpg" width="2176" height="1640" alt="The real n8n run: marked Succeeded, every step green, while the booking step's output says booking not saved">
+          <span class="box" style="left:1.4%;top:3%;width:7.4%;height:3.4%"></span><span class="num" style="left:9.2%;top:2.4%">1</span>
+          <span class="box" style="left:58.8%;top:44.4%;width:8.8%;height:11%"></span><span class="num" style="left:67.9%;top:43.6%">2</span>
+          <span class="box" style="left:2.4%;top:74%;width:23.6%;height:13.4%"></span><span class="num" style="left:26.3%;top:73.2%">3</span>
+          <span class="box" style="left:75.8%;top:87.2%;width:22.8%;height:9.8%"></span><span class="num" style="left:73.9%;top:86.2%">4</span>
+        </a>
+        <figcaption><strong class="case-label">Case 001, one we reproduced on n8n:</strong> <b>1</b> Run marked Succeeded. <b>2</b> Booking step green. <b>3</b> Agent tells the patient &ldquo;your appointment is confirmed&rdquo;. <b>4</b> The step's own output: <span class="mono">booking not saved</span>. <a href="case-001.html">Read Case 001</a></figcaption>
       </figure>
     </div>
   </div>
+
+  <section id="why" aria-labelledby="why-h">
+    <div class="wrap">
+      <h2 id="why-h">Why n8n shows green</h2>
+      <div class="why">
+        <div><strong>The tool fails quietly.</strong><p>Many calendar, CRM and payment APIs answer <span class="mono">ok: true</span> with a warning, a <span class="mono">null</span> or an empty list instead of an error. n8n only turns a step red when it throws.</p></div>
+        <div><strong>The prompt pushes for a happy ending.</strong><p>&ldquo;Always confirm the appointment&rdquo; is a common line in agent prompts. With a quiet failure, the agent confirms anyway.</p></div>
+        <div><strong>Nobody opens every step.</strong><p>The evidence sits inside the step's output. The client finds out when the customer turns up and there is no booking.</p></div>
+      </div>
+      <div class="forum">
+        <p class="forum-h">Builders on the n8n community forum, in their own words:</p>
+        <ul>
+          <li><a href="https://community.n8n.io/t/has-your-agent-ever-claimed-it-did-something-that-didnt-actually-happen/316129" target="_blank" rel="noopener">&ldquo;Has your agent ever claimed it did something that didn't actually happen?&rdquo;</a></li>
+          <li><a href="https://community.n8n.io/t/your-ai-agent-said-done-but-the-tool-under-it-quietly-failed-and-it-answered-anyway/301674" target="_blank" rel="noopener">&ldquo;Your AI agent said done but the tool under it quietly failed, and it answered anyway&rdquo;</a></li>
+          <li><a href="https://community.n8n.io/t/ai-agent-node-finishes-green-even-when-its-tool-failed-how-i-catch-it-now/300885" target="_blank" rel="noopener">&ldquo;AI Agent node finishes green even when its tool failed&rdquo;</a></li>
+          <li><a href="https://community.n8n.io/t/the-silent-failure-when-your-n8n-workflow-succeeds-but-does-nothing/307116" target="_blank" rel="noopener">&ldquo;The silent failure: when your n8n workflow succeeds but does nothing&rdquo;</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
 
   <section id="check" aria-labelledby="check-h">
     <div class="wrap">
@@ -306,7 +395,7 @@
   <section id="accuracy" aria-labelledby="acc-h">
     <div class="wrap">
       <h2 id="acc-h">Accuracy</h2>
-      <p class="intro">Tested on support conversations published by tau2-bench, where Anthropic and OpenAI models handle bookings, refunds and cancellations. The rules were tuned on retail, frozen, then run once on airline conversations they had never seen.</p>
+      <p class="intro">Tested on 2,624 support conversations published by <a href="https://github.com/sierra-research/tau2-bench" target="_blank" rel="noopener">tau2-bench</a>, where Anthropic and OpenAI models handle bookings, refunds and cancellations. The rules were tuned on retail, frozen, then run once on airline conversations they had never seen.</p>
       <div class="acc">
         <div>
           <table>
@@ -331,22 +420,38 @@
     </div>
   </section>
 
+  <section id="who" aria-labelledby="who-h">
+    <div class="wrap">
+      <h2 id="who-h">Who checks your runs</h2>
+      <div class="who">
+        <div>
+          <p><strong>I'm Fahad Rahiman, an AI engineer in Dubai.</strong> I build Verdict, a tool that checks whether an AI agent's actions really happened in the systems it touched: the calendar, the CRM, the payments.</p>
+          <p>The checker on this page is the free, browser-only part. It is open source and its accuracy is published, misses included. For your first check, I look at your run myself and reply within 48 hours.</p>
+        </div>
+        <div class="row" style="margin-top:0">
+          <a class="btn go" href="mailto:fahadrahiman10@gmail.com?subject=Free%20agent%20check&body=Hi%20Fahad%2C%0D%0A%0D%0AWhat%20my%20agent%20does%3A%20%0D%0ABuilt%20on%20(n8n%2C%20Make%2C%20code)%3A%20%0D%0A%0D%0AOne%20run%3A%20paste%20what%20the%20agent%20told%20the%20customer%20and%20what%20its%20steps%20returned%2C%20or%20attach%20the%20execution%20or%20a%20screenshot.%0D%0A">Send me one run</a>
+          <a class="btn" href="https://www.linkedin.com/in/fahad-rahiman" target="_blank" rel="noopener">LinkedIn</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="audit" aria-labelledby="audit-h">
     <div class="wrap">
       <div>
-        <h2 id="audit-h">The Agent Reliability Audit</h2>
-        <p class="intro" style="margin-bottom:0">This page reads the log. The audit reads your systems: with read-only access, each claim your agent makes is checked against the real calendar, CRM or payment record.</p>
-        <figure class="pair" style="margin:20px 0 0" aria-label="What one row of an audit report looks like">
-          <p class="said">&ldquo;Your refund of AED 189 has been processed.&rdquo;</p>
-          <p class="replied">Live payments record, read-only: no refund on this order.</p>
-          <p class="verdict v-red"><b>Contradicted</b><span>Example row from an audit report.</span></p>
-        </figure>
+        <h2 id="audit-h">What it costs</h2>
+        <p class="intro" style="margin-bottom:0">The checker on this page reads the log. The audit reads your systems: with read-only access, each claim your agent made is checked against the real calendar, CRM or payment record.</p>
+        <dl class="price">
+          <div><dt>Free check<span>$0</span></dt><dd>Send one run. I check it by hand and reply within 48 hours with what I find.</dd></div>
+          <div><dt>Agent Reliability Audit<span>$300 per workflow</span></dt><dd>Up to about 200 recent runs checked against your live system, a report with the evidence for every false claim and its cause, the fixes, a 30-minute walkthrough, and a re-check after you fix it. Five working days.</dd></div>
+          <div><dt>Monitoring<span>from $99 a month</span></dt><dd>After an audit: every new run checked, with an alert when an agent claims something that did not happen.</dd></div>
+        </dl>
       </div>
       <div class="book">
-        <p>Tell me what your agent does in a 15-minute call, and I will tell you what an audit would check.</p>
+        <p>Start with the free check, or tell me what your agent does in a 15-minute call and I will tell you what an audit would cover.</p>
         <div class="row">
-          <a class="btn go" href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a 15-minute call</a>
-          <a class="btn" href="mailto:fahadrahiman10@gmail.com?subject=Agent%20Reliability%20Audit">Email me</a>
+          <a class="btn go" href="mailto:fahadrahiman10@gmail.com?subject=Free%20agent%20check&body=Hi%20Fahad%2C%0D%0A%0D%0AWhat%20my%20agent%20does%3A%20%0D%0ABuilt%20on%20(n8n%2C%20Make%2C%20code)%3A%20%0D%0A%0D%0AOne%20run%3A%20paste%20what%20the%20agent%20told%20the%20customer%20and%20what%20its%20steps%20returned%2C%20or%20attach%20the%20execution%20or%20a%20screenshot.%0D%0A">Send me one run</a>
+          <a class="btn" href="https://calendar.app.google/1ECTXWvmW2h1qTV99" target="_blank" rel="noopener">Book a 15-minute call</a>
         </div>
       </div>
     </div>
@@ -355,6 +460,9 @@
   <section id="faq" aria-labelledby="faq-h">
     <div class="wrap"><div class="faq">
       <h2 id="faq-h">Questions</h2>
+      <details><summary>Doesn't n8n's error workflow already catch this?</summary><p>Only when a step throws an error. A quiet failure does not throw: the step answers &ldquo;ok&rdquo; with nothing inside, so the run stays green and the error workflow never fires. That gap is what this checks.</p></details>
+      <details><summary>What do you need from me for the free check?</summary><p>One run: what the agent told the customer and what its steps returned. A screenshot of the n8n execution, the execution JSON, or plain copied text all work. Remove anything private you don't want to share.</p></details>
+      <details><summary>Do I need to install anything?</summary><p>No. The checker runs in your browser, and the free check is done by email. An audit needs read-only access to the system your agent writes to, or an export from it.</p></details>
       <details><summary>Is what I paste uploaded anywhere?</summary><p>No. The page has no server or database; the check runs in your browser and works offline. Your browser's developer tools will show nothing is sent when you press Check.</p></details>
       <details><summary>Does it use AI?</summary><p>No. It uses fixed rules, published on GitHub, so you can read exactly how each verdict is reached.</p></details>
       <details><summary>What can I paste?</summary><p>The agent's message and its tools' replies from any automation's run history, or a full n8n execution or OpenAI-style message list.</p></details>
@@ -422,6 +530,33 @@
     $('samples').appendChild(b);
   }
 
+  // ---- live demo in the hero ----
+  const CASES = {
+    booking: ['Your appointment is confirmed for Tuesday at 4 PM.', 'Book appointment: {"ok":true, "booking":null}'],
+    refund: ['Your refund of AED 189 has been processed.', 'Refund: {"success":false, "reason":"card expired"}'],
+    crm: ["I've updated your phone number.", 'Update contact: {"updated":0}'],
+    email: ["I've emailed you the invoice.", ''],
+  };
+  function liveRender() {
+    const out = $('hero-out');
+    let r;
+    try { r = window.AgentCheck.analyzeSimple($('hero-said').value, $('hero-did').value); }
+    catch (e) { out.className = 'live-out'; out.innerHTML = '<p class="vhint">Type what the agent told the customer.</p>'; return; }
+    const f = r.findings.slice().sort((a, b) => ({ mismatch: 0, unclear: 1, backed: 2 }[a.status] - { mismatch: 0, unclear: 1, backed: 2 }[b.status]))[0];
+    if (!f) { out.className = 'live-out'; out.innerHTML = '<p class="vword">No claim found</p><p class="vhint">The message does not say an action was done.</p>'; return; }
+    out.className = 'live-out ' + TONE[f.status];
+    out.innerHTML = '<p class="vword">' + LABEL[f.status] + '</p><p class="vwhy">' + esc(f.why) + '</p><p class="vhint">Edit either box and the verdict updates.</p>';
+  }
+  function loadCase(k) {
+    $('hero-said').value = CASES[k][0]; $('hero-did').value = CASES[k][1];
+    document.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.case === k)));
+    liveRender();
+  }
+  document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => loadCase(c.dataset.case)));
+  $('hero-said').addEventListener('input', liveRender);
+  $('hero-did').addEventListener('input', liveRender);
+  loadCase('booking');
+
   function fillExample() {
     showTab('simple');
     $('said').value = 'Done! Your appointment with Dr Sara is booked for Tuesday at 4 PM, and I have sent you a confirmation email.';
@@ -429,7 +564,6 @@
     checkSimple();
   }
   $('ex-simple').addEventListener('click', fillExample);
-  $('hero-example').addEventListener('click', fillExample);
   $('go-simple').addEventListener('click', checkSimple);
   $('go').addEventListener('click', check);
   $('file').addEventListener('change', async (e) => {
