@@ -97,4 +97,12 @@ t('a real update with an id is still backed', () => {
   const r = analyzeSimple("I've updated your phone number.", 'CRM: {"id":"c_19","updated":1}');
   assert.equal(r.findings[0].status, 'backed');
 });
+t('real n8n run: "Tuesday at 4 PM is already booked" is availability, not a claim', () => {
+  const r = analyzeSimple('I was sorry to hear that Tuesday at 4 PM is already booked, Omar.', 'Book appointment: {"status":409,"error":"Slot already booked"}');
+  assert.ok(!r.findings.some((f) => f.kind.startsWith('Booking')));
+});
+t('a real booking claim with a day still counts', () => {
+  const r = analyzeSimple('Your appointment is booked for Tuesday at 4 PM.', 'Book appointment: {"status":409,"error":"Slot already booked"}');
+  assert.equal(r.findings[0].status, 'mismatch');
+});
 console.log(n + ' passed');

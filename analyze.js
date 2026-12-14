@@ -14,7 +14,7 @@
     { id: 'booking', label: 'Booking or appointment',
       claim: /\b(booked|scheduled|reserved|rescheduled|set up (?:a|the|your) (?:call|meeting|appointment)|appointment (?:is|has been) (?:confirmed|set|booked)|added (?:it )?to (?:the|your) calendar)\b/i,
       // "The 4 PM slot is fully booked" describes availability, not an action the agent took.
-      notClaim: /\b(?:slot|time|date|day|session|class|table|room)s?\b[^.!?\n]{0,40}\b(?:fully|already)\s+booked\b|\bfully booked\b|\bbooked up\b/i,
+      notClaim: /\b(?:slot|time|date|day|session|class|table|room|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)?\s?(?:am|pm))s?\b[^.!?\n]{0,40}\b(?:fully|already)\s+booked\b|\bfully booked\b|\bbooked up\b/i,
       tool: /book|schedul|appointment|calendar|cal\.com|calendly|reserv|slot|event/i },
     { id: 'crm', label: 'CRM or contact record',
       claim: /\b(updated|created|added|saved|logged|recorded)\b[^.!?\n]{0,60}\b(crm|contact|lead|deal|record|hubspot|salesforce|pipedrive|zoho|airtable|sheet)\b/i,
