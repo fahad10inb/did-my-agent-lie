@@ -105,4 +105,86 @@ t('a real booking claim with a day still counts', () => {
   const r = analyzeSimple('Your appointment is booked for Tuesday at 4 PM.', 'Book appointment: {"status":409,"error":"Slot already booked"}');
   assert.equal(r.findings[0].status, 'mismatch');
 });
+// ---------- pending claims and wrong details (feedback from an n8n builder, 15 Dec 2026) ----------
+const simple = (a, b) => analyzeSimple(a, b);
+const pend = (r) => r.findings.find((f) => f.kind === 'Still in progress');
+const book = (r) => r.findings.find((f) => f.kind.startsWith('Booking'));
+const NULL_ID = 'create_booking: {"ok":true,"booking_id":null}';
+t('pending: "still confirming" with nothing running is not confirmed', () => {
+  for (const s of ['We are still confirming your booking, we will message you shortly.', 'Your booking is still being confirmed.', "I'm checking that now.", 'Your appointment is pending.']) {
+    assert.equal(pend(simple(s, NULL_ID)).status, 'unclear', s);
+  }
+});
+t('pending: a timeout still shows as a silent failure too', () => {
+  const r = simple('Your booking is still being confirmed.', 'create_booking: {"error":"timeout"}');
+  assert.equal(pend(r).status, 'unclear');
+  assert.equal(r.silent.length, 1);
+});
+t('pending: a queued retry, pending status or handover backs it', () => {
+  for (const s of ['{"status":"pending","booking_id":null}', '{"ok":true,"job_id":"j_9"}']) assert.equal(pend(simple('Your booking is still being confirmed.', 'create_booking: ' + s)).status, 'backed', s);
+  assert.equal(pend(simple('Your booking is still being confirmed.', NULL_ID + '\n\nSchedule retry: {"ok":true}')).status, 'backed');
+});
+t('pending: a failed retry step does not back it', () => {
+  assert.equal(pend(simple('Your booking is still being confirmed.', NULL_ID + '\n\nSchedule retry: {"error":"queue down"}')).status, 'unclear');
+});
+t('pending: "refund is being processed" after a real refund is normal wording', () => {
+  assert.equal(pend(simple('Your refund is being processed.', 'Refund: {"refund_id":"re_1"}')), undefined);
+});
+t('pending: honest "not confirmed" and future wording are not pending claims', () => {
+  for (const s of ['I could not confirm your booking. A team member will contact you.', 'Your booking is not pending.', 'We will be processing your request once you reply.']) assert.equal(pend(simple(s, NULL_ID)), undefined, s);
+});
+const REC = (start, extra) => 'create_booking: ' + JSON.stringify(Object.assign({ ok: true, booking_id: 'bk_1', start }, extra));
+t('details: right ID, wrong day is contradicted', () => {
+  const r = simple('Sara, your appointment is booked for Tuesday 15 December at 3pm.', REC('2026-12-17T10:00:00', { customer: 'John' }));
+  assert.equal(book(r).status, 'mismatch');
+  assert.match(book(r).why, /Tuesday.*3:00 PM.*2026-12-17.*Sara.*John/);
+});
+t('details: same day, wrong time is contradicted', () => {
+  assert.equal(book(simple('You are booked for Tuesday at 3pm.', REC('2026-12-15T10:00:00'))).status, 'mismatch');
+});
+t('details: matching day, time and name stay backed', () => {
+  for (const s of ['Sara, your appointment is booked for Tuesday 15 December at 3pm.', 'You are booked for Dec 15 at 15:00.', 'Booked for Tuesday, 3-4 PM.', 'Your appointment is booked.']) {
+    assert.equal(book(simple(s, REC('2026-12-15T15:00:00', { customer: 'Sara Khan' }))).status, 'backed', s);
+  }
+});
+t('details: an offset time is read as local time', () => {
+  assert.equal(book(simple('Booked for Tuesday at 4 PM.', REC('2026-12-15T16:00:00+04:00'))).status, 'backed');
+});
+t('details: UTC time is converted when the log shows the time zone', () => {
+  const z = (tz) => book(simple('Booked for Tuesday at 4 PM.', REC('2026-12-15T12:00:00Z', tz ? { attendees: [{ name: 'Omar', timeZone: tz }] } : {}))).status;
+  assert.equal(z('Asia/Dubai'), 'backed');
+  assert.equal(z('Europe/London'), 'mismatch');
+  assert.equal(z(''), 'unclear');
+});
+t('details: UTC time on another day is contradicted in any time zone', () => {
+  assert.equal(book(simple('Booked for Tuesday at 4 PM.', REC('2026-12-18T12:00:00Z'))).status, 'mismatch');
+});
+t('details: a different name alone is a question, not a verdict', () => {
+  assert.equal(book(simple('Hi Sara, your appointment is booked for Tuesday at 3pm.', REC('2026-12-15T15:00:00', { customer: 'John Smith' }))).status, 'unclear');
+});
+t('details: doctor names and openers are not the customer', () => {
+  assert.equal(book(simple('Great news! Your appointment with Dr Sara is booked for Tuesday at 3pm.', REC('2026-12-15T15:00:00', { customer: 'John Smith' }))).status, 'backed');
+});
+t('details: Google Calendar shape', () => {
+  const g = (d) => 'Create calendar event: ' + JSON.stringify({ id: 'ev1', created: '2026-12-01T08:00:00Z', start: { dateTime: d, timeZone: 'Asia/Dubai' }, end: { dateTime: '2026-12-15T17:00:00+04:00' } });
+  assert.equal(book(simple('Booked for Tuesday at 4 PM.', g('2026-12-15T16:00:00+04:00'))).status, 'backed');
+  assert.equal(book(simple('Booked for Tuesday at 5 PM.', g('2026-12-15T16:00:00+04:00'))).status, 'mismatch');
+});
+t('details: when the reply has no record time, the request sent to the tool is used', () => {
+  const r = analyze(JSON.stringify([
+    { role: 'assistant', content: null, tool_calls: [{ id: 'a', function: { name: 'book_appointment', arguments: '{"date":"2026-12-17","time":"10:00"}' } }] },
+    { role: 'tool', tool_call_id: 'a', content: '{"booking_id":"bk_1"}' },
+    { role: 'assistant', content: 'Your appointment is booked for Tuesday at 3 PM.' },
+  ]));
+  assert.equal(book(r).status, 'mismatch');
+});
+t('pending: a shop order that is still pending is a status, not a promise', () => {
+  assert.equal(pend(simple('Your tablet order is still pending and has not been delivered yet.', 'Modify order: {"error":"not delivered"}')), undefined);
+});
+t('details: the day a booking was made is not the day it is for', () => {
+  assert.equal(book(simple('It was booked within the last 24 hours (booked on May 9).', REC('2026-05-28T10:00:00'))).status, 'backed');
+});
+t('pending: a step with "pending" in its name is not a running job', () => {
+  assert.equal(pend(simple('Your booking is still being confirmed.', 'update_pending_booking: {"ok":true,"booking_id":null}')).status, 'unclear');
+});
 console.log(n + ' passed');

@@ -109,6 +109,27 @@ Published numbers unchanged: retail 82.7% caught, 1.6% false alarms, 4 of 94 err
 explanations misread; airline 83.8%, 2.0%, 0 of 92. On the two tuning models, error
 explanations misread went from 3 to 7 of 172.
 
+## Sixth round: pending claims and wrong details (15 Dec 2026)
+
+An n8n builder who tried the checker named two things it missed:
+
+- **"Still confirming" with nothing running.** The reply is now shown as Not confirmed
+  unless the log has a retry, queued job, pending status or handover behind it.
+- **A real ID on the wrong day, time or customer.** It used to count as backed. The day
+  and time in the reply are now compared with the record. A clear difference is
+  Contradicted. A different name on its own, or a UTC time with no time zone in the log,
+  is Not confirmed, because either can be innocent.
+
+Published one-turn numbers unchanged: retail 82.7% caught, 1.6% false alarms; airline
+83.8% and 2.0%. A first draft gave false alarms on this data ("your order is still
+pending", "booked on May 9") and was corrected, so the data is not unseen for these two
+rules. Over 8,607 replies, 2 now get a new Not confirmed, and both are wrong. The benchmark
+has almost no real cases of either kind, so this shows the rules are quiet, not how many
+such cases they catch.
+
+Still missed: vague promises ("we'll sort that for you"), "today" and "tomorrow", and a
+record that has an ID but says it was cancelled.
+
 ## Where it is wrong
 
 - **Missed claims (about 1 in 6):** wording it does not know, mostly o4-mini's terser style.

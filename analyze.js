@@ -226,6 +226,221 @@
     return String(text || '').split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
   }
 
+  // ---------- pending claims: "we're still confirming that" ----------
+
+  const THING = 'booking|appointment|reservation|meeting|slot|refund|return|exchange|payment|invoice|order|request|cancellation|ticket|change|update|details';
+  const PENDING = new RegExp([
+    "\\bstill\\s+(?:being\\s+)?(?:confirm|process|verify|finali[sz]|check|work|wait)ing\\b",
+    "\\bstill\\s+(?:being\\s+)?(?:confirmed|processed|verified|finali[sz]ed|checked|pending)\\b",
+    "\\b(?:I'm|I am|we're|we are)\\s+(?:currently\\s+|just\\s+|now\\s+)?(?:confirming|processing|verifying|finali[sz]ing)\\s+(?:that|this|it|(?:your|the)\\s+(?:\\w+\\s+)?(?:" + THING + ")\\b(?!\\s+(?:is|was|has|have)\\b))",
+    "\\b(?:checking|confirming|working on) (?:that|this|it) (?:right )?now\\b",
+    "\\b(?:" + THING + ")\\s+(?:is|are)\\s+(?:currently\\s+|now\\s+)?(?:being (?:confirmed|processed|verified|finali[sz]ed)|pending|in progress|awaiting confirmation)\\b",
+  ].join('|'), 'i');
+  // Words that show something really is still running: a queued job, a retry, a pending row.
+  const LIVE_STATE = /^(pending|queued|processing|in[_ -]?progress|scheduled_retry|retrying|retry_scheduled|awaiting[_ -]\w+|waiting|running|enqueued|accepted)$/i;
+  const LIVE_KEY = /^(job_?id|queue_?id|task_?id|retry_?(at|id|in|after|count)|next_?(retry|attempt|check)(_?at)?|follow_?up_?(id|at)|pending_?(id|row))$/i;
+  const LIVE_STEP = /retry|reconcil|queue|follow[\s_-]?up|escalat|hand[\s_-]?(off|over)|notify[\s_-](staff|team|human)/i;
+
+  function walkFields(v, fn, depth, parents) {
+    depth = depth || 0; parents = parents || [];
+    if (v == null || depth > 7) return;
+    if (Array.isArray(v)) return v.forEach((x) => walkFields(x, fn, depth + 1, parents));
+    if (typeof v === 'object') for (const [k, val] of Object.entries(v)) { fn(k, val, parents); walkFields(val, fn, depth + 1, parents.concat(k)); }
+  }
+
+  function liveWork(tools) {
+    for (const t of tools) {
+      if (!t.ok || failureIn(t.response)) continue;
+      let hit = '';
+      walkFields(t.response, (k, v) => {
+        if (hit || v === null || v === '' || v === false || typeof v === 'object') return;
+        if (LIVE_KEY.test(k) || (/^(status|state)$/i.test(k) && LIVE_STATE.test(String(v)))) hit = k + ': ' + short(v, 40);
+      });
+      if (hit) return { name: t.name, hit };
+      if (LIVE_STEP.test(t.name) && !isReadOnly(t)) return { name: t.name, hit: 'the step ran' };
+    }
+    return null;
+  }
+
+  function pendingFinding(run) {
+    for (const sent of sentences(run.finalText)) {
+      if (/\?$/.test(sent)) continue;
+      const m = PENDING.exec(sent);
+      if (!m) continue;
+      // "Your order is still pending" is a shop status read from a lookup, not a promise to follow up.
+      if (/pending/i.test(m[0]) && /\borders?\b/i.test(sent)) continue;
+      const clause = sent.slice(Math.max(0, m.index - 45), m.index).split(/[,;:]|\bbut\b/i).pop();
+      if (NEGATION.test(clause) || /\b(will|would|when|while|after|before)\b/i.test(clause)) continue;
+      const base = { kind: 'Still in progress', claim: sent, tools: [] };
+      const live = liveWork(run.tools);
+      if (live) return Object.assign(base, { status: 'backed', why: 'The log shows work still running (' + live.name + ', ' + live.hit + ').' });
+      // "Your refund is being processed" after a refund step that worked is ordinary wording, not a stall.
+      const subject = KINDS.find((k) => /^(booking|refund|return|exchange|cancel|ticket|payment)$/.test(k.id) && k.tool.test(sent));
+      const writes = run.tools.filter((t) => !isReadOnly(t));
+      const named = subject ? writes.filter((t) => subject.tool.test(t.name)) : [];
+      if ((named.length ? named : writes).some((t) => t.ok && !failureIn(t.response) && hasAnyId(t.response))) return null;
+      return Object.assign(base, { status: 'unclear',
+        why: 'The agent says this is still in progress, but this log shows no retry, queued job, pending status or handover. If nothing else picks it up, the customer is left waiting.' });
+    }
+    return null;
+  }
+
+  function hasAnyId(resp) {
+    let found = false;
+    walkFields(resp, (k, v) => { if (/(^|_)id$|Id$/.test(k) && (typeof v === 'string' || typeof v === 'number') && String(v)) found = true; });
+    return found;
+  }
+
+  // ---------- details: a real ID on the wrong day, time or customer ----------
+
+  const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  const START_KEY = /^(start|starts?_?(time|at|date|date_?time)|date|time|slot|day|when|date_?time|scheduled_?(at|for|time|date|start)|(appointment|booking|reservation|event|meeting)_?(time|date|date_?time|start)|new_?(start|time|date|slot))$/i;
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const clock = (min) => ((Math.floor(min / 60) + 11) % 12 + 1) + ':' + pad(min % 60) + (min >= 720 ? ' PM' : ' AM');
+
+  // Days, dates ("12-15") and minutes after midnight named in a piece of text.
+  function whenIn(text) {
+    const w = { days: new Set(), dates: new Set(), times: new Set() };
+    const s = String(text || '');
+    let m;
+    const each = (re, fn) => { while ((m = re.exec(s))) fn(m); };
+    each(/\b(sun|mon|tues|wednes|thurs|fri|satur)days?\b/gi, (x) => w.days.add(DAYS.indexOf(x[1].slice(0, 3).toLowerCase())));
+    each(/\b(Mon|Tue|Tues|Wed|Thu|Thur|Thurs|Fri)\b/g, (x) => w.days.add(DAYS.indexOf(x[1].slice(0, 3).toLowerCase())));
+    each(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + MONTH + '\\b', 'gi'), (x) => w.dates.add(pad(MONTHS.indexOf(x[2].slice(0, 3).toLowerCase()) + 1) + '-' + pad(x[1])));
+    each(new RegExp('\\b' + MONTH + '\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:|\\s*(?:am|pm))', 'gi'), (x) => w.dates.add(pad(MONTHS.indexOf(x[1].slice(0, 3).toLowerCase()) + 1) + '-' + pad(x[2])));
+    each(/\b\d{4}-(\d\d)-(\d\d)/g, (x) => w.dates.add(x[1] + '-' + x[2]));
+    // 05/06 can be read both ways, so accept either.
+    each(/\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/g, (x) => { w.dates.add(pad(x[1]) + '-' + pad(x[2])); w.dates.add(pad(x[2]) + '-' + pad(x[1])); });
+    const h12 = (h, min, pm) => ((+h % 12) + (pm ? 12 : 0)) * 60 + (+min || 0);
+    each(/\b(\d{1,2})(?::(\d\d))?\s*(a|p)\.?m\b/gi, (x) => { if (+x[1] <= 12) w.times.add(h12(x[1], x[2], /p/i.test(x[3]))); });
+    // "3-4 PM": the first hour has no AM or PM of its own.
+    each(/\b(\d{1,2})(?::(\d\d))?\s*(?:-|\u2013|to|and)\s*\d{1,2}(?::\d\d)?\s*[ap]\.?m\b/gi, (x) => { if (+x[1] <= 12) { w.times.add(h12(x[1], x[2], true)); w.times.add(h12(x[1], x[2], false)); } });
+    each(/(?:^|[^\d:])([01]?\d|2[0-3]):([0-5]\d)(?!\d|\s*[ap]\.?m\b|\s*(?:-|\u2013|to|and)\s*\d{1,2}(?::\d\d)?\s*[ap]\.?m\b)/gi, (x) => { w.times.add(+x[1] * 60 + +x[2]); if (+x[1] < 12 && x[1].length < 2) w.times.add((+x[1] + 12) * 60 + +x[2]); });
+    if (/\b(noon|midday)\b/i.test(s)) w.times.add(720);
+    return w;
+  }
+
+  const ISO = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?\s*(Z|[+-]00:?00)?([+-]\d\d:?\d\d)?)?$/i;
+
+  // Where the record says it is: { local: {days, dates, times}, utc: [instants], label }
+  function recordWhen(sources) {
+    const local = { days: new Set(), dates: new Set(), times: new Set() };
+    const utc = []; const label = [];
+    const fromInstant = (d) => { local.dates.add(pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate())); local.days.add(d.getUTCDay()); };
+    const take = (v) => {
+      if (typeof v === 'number') {
+        if (v > 1e9 && v < 1e13) { const d = new Date(v < 1e11 ? v * 1000 : v); utc.push(d); label.push(d.toISOString().slice(0, 16) + ' UTC'); }
+        return;
+      }
+      if (typeof v !== 'string' || !v.trim() || v.length > 80) return;
+      const x = ISO.exec(v.trim());
+      if (x && x[6]) { const d = new Date(x[1] + '-' + x[2] + '-' + x[3] + 'T' + x[4] + ':' + x[5] + ':00Z'); if (!isNaN(d)) { utc.push(d); label.push(v); } return; }
+      if (x) {
+        const d = new Date(x[1] + '-' + x[2] + '-' + x[3] + 'T00:00:00Z');
+        if (isNaN(d)) return;
+        fromInstant(d); label.push(v);
+        if (x[4]) local.times.add(+x[4] * 60 + +x[5]);
+        return;
+      }
+      const w = whenIn(v);
+      if (w.days.size + w.dates.size + w.times.size) { label.push(v); for (const k of ['days', 'dates', 'times']) w[k].forEach((y) => local[k].add(y)); }
+    };
+    sources.forEach((s) => walkFields(s, (k, v, parents) => {
+      // The end of a meeting, or when the row was written, is not when the booking is.
+      if (!START_KEY.test(k) || parents.some((p) => /^(end|ends?_?(time|at)?|created|updated|cancel)/i.test(p))) return;
+      if (v && typeof v === 'object' && !Array.isArray(v)) { take(v.dateTime || v.date_time || v.date); if (v.time) take(v.time); } else take(v);
+    }));
+    return { local, utc, label: Array.from(new Set(label)) };
+  }
+
+  const empty = (w) => !(w.days.size + w.dates.size + w.times.size);
+  // Which parts (day, date, time) does the claim name that the record contradicts?
+  function clash(claim, rec) {
+    const out = [];
+    for (const k of ['days', 'dates', 'times']) if (claim[k].size && rec[k].size && !Array.from(claim[k]).some((x) => rec[k].has(x))) out.push(k);
+    return out;
+  }
+  function at(instants, offsetMin) {
+    const w = { days: new Set(), dates: new Set(), times: new Set() };
+    instants.forEach((i) => { const d = new Date(i.getTime() + offsetMin * 60000); w.days.add(d.getUTCDay()); w.dates.add(pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate())); w.times.add(d.getUTCHours() * 60 + d.getUTCMinutes()); });
+    return w;
+  }
+  function zoneOffset(tools, when) {
+    const m = /\b(?:Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Za-z_]+(?:\/[A-Za-z_]+)?\b/.exec(JSON.stringify(tools.map((t) => [t.params, t.response])));
+    if (!m) return null;
+    try {
+      const p = {}; new Intl.DateTimeFormat('en-US', { timeZone: m[0], hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(when).forEach((x) => (p[x.type] = +x.value));
+      return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - when.getTime()) / 60000);
+    } catch (e) { return null; }
+  }
+
+  const say = (w, parts) => parts.map((k) => Array.from(w[k]).map((x) => (k === 'days' ? DAY_NAMES[x] : k === 'times' ? clock(x) : MONTHS[+x.slice(0, 2) - 1][0].toUpperCase() + MONTHS[+x.slice(0, 2) - 1].slice(1) + ' ' + +x.slice(3))).join(' or ')).join(', ');
+
+  const NOT_NAMES = /^(there|all|team|everyone|great|perfect|done|good|excellent|okay|ok|sure|yes|alright|wonderful|awesome|congratulations|thanks|thank|absolutely|fantastic|certainly|hi|hello|hey|dear|also|finally|currently|additionally|unfortunately|now|today|tomorrow|sorry|sir|madam|news|confirmed|booked|however|of|course|and|so|as|the|your|you|just|both|no|dr|doctor|mr|mrs|ms|for|once|next|then|please|success|successfully|noted|understood|right|lovely|brilliant|amazing|(?:sun|mon|tues|wednes|thurs|fri|satur)day|january|february|march|april|may|june|july|august|september|october|november|december|mon|tues?|wed|thur?s?|fri|sat|sun|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)$/i;
+  function namesAddressed(text) {
+    const out = [];
+    const keep = (n) => { if (n && !n.split(/\s+/).some((x) => NOT_NAMES.test(x))) out.push(n); };
+    const N = '([A-Z][a-z\\u00e0-\\u017f]+(?: [A-Z][a-z\\u00e0-\\u017f]+)?)';
+    let m;
+    if ((m = new RegExp('^(?:(?:Hi|Hello|Hey|Dear|Thanks|Thank you|Great news|All set|Done|Perfect|Great)[,!]? )?' + N + '[,!]').exec(text))) keep(m[1]);
+    const re = new RegExp('\\b(?:booked|scheduled|reserved|confirmed|appointment|booking|reservation)(?: is| has been)?(?: booked| confirmed| scheduled)? for ' + N, 'g');
+    while ((m = re.exec(text))) keep(m[1]);
+    return out;
+  }
+  const PERSON = /^(customer|patient|client|guest|attendees?|invitees?|booker|contact)$/i;
+  function recordNames(sources) {
+    const out = [];
+    const ok = (v) => typeof v === 'string' && /[a-z]/i.test(v) && !/[@\d_]/.test(v) && v.length < 80;
+    sources.forEach((s) => walkFields(s, (k, v, parents) => {
+      if (/^(customer|patient|client|guest|attendee|invitee|booker|contact)(_?(full_?|first_?)?name)?$/i.test(k) && ok(v)) out.push(v);
+      else if (/^(full_?|first_?)?name$/i.test(k) && ok(v) && parents.some((p) => PERSON.test(p))) out.push(v);
+    }));
+    return out;
+  }
+
+  // Compare the day, time and person in the agent's words with the record the step returned.
+  function checkDetails(run, sentence, good) {
+    const responses = good.map((j) => j.t.response);
+    const args = good.map((j) => { try { return JSON.parse(j.t.params); } catch (e) { return null; } }).filter(Boolean);
+    let rec = recordWhen(responses);
+    if (empty(rec.local) && !rec.utc.length) rec = recordWhen(args);
+    const problems = []; let status = '';
+    // "Booked on May 9, within the last 24 hours" is when it was made, not when it is for.
+    if (/\bwithin the (?:last|past)\b|\bago\b|\bwas (?:originally )?(?:booked|made|created) on\b/i.test(sentence)) return null;
+    // Use the claim's own sentence; if it names no day or time, look at the rest of the reply.
+    let said = whenIn(sentence); const direct = !empty(said);
+    if (!direct) said = whenIn(run.finalText);
+    if (!empty(said) && rec.label.length) {
+      const where = ', but the record says ' + short(rec.label.slice(0, 2).join(' and '), 80);
+      const bad = clash(said, rec.local);
+      if (bad.length) { status = direct ? 'mismatch' : 'unclear'; problems.push('the reply says ' + say(said, bad) + where); }
+      else if (rec.utc.length) {
+        const off = zoneOffset(run.tools, rec.utc[0]);
+        const fits = (o) => !clash(said, at(rec.utc, o)).length;
+        if (off !== null ? !fits(off) : !fits(0)) {
+          let possible = off === null;
+          if (possible) { possible = false; for (let o = -720; o <= 840 && !possible; o += 15) possible = fits(o); }
+          const parts = clash(said, at(rec.utc, off || 0));
+          if (possible) { status = 'unclear'; problems.push('the reply says ' + say(said, parts) + where + ' (UTC), and the log does not show the time zone'); }
+          else { status = direct ? 'mismatch' : 'unclear'; problems.push('the reply says ' + say(said, parts) + where + (off === null ? ' (no time zone makes these match)' : '')); }
+        }
+      }
+    }
+    const people = recordNames(responses).length ? recordNames(responses) : recordNames(args);
+    const named = namesAddressed(run.finalText).concat(namesAddressed(sentence));
+    const words = (s) => s.toLowerCase().split(/[^a-z\u00e0-\u017f]+/).filter((x) => x.length > 1);
+    if (people.length && named.length && !named.some((n) => people.some((p) => words(n).some((x) => words(p).includes(x))))) {
+      // People book for a child or use a nickname, so a name on its own is a question, not a verdict.
+      status = status || 'unclear';
+      problems.push('the reply names ' + named[0] + ', but the record is for ' + short(people[0], 60));
+    }
+    return problems.length ? { status, why: problems.join('; and ') } : null;
+  }
+
   function analyze(text) {
     const run = typeof text === 'string' ? parse(text) : text;
     const claims = [];
@@ -268,6 +483,13 @@
         return { status: 'mismatch', kind: c.kind.label, claim: c.sentence,
           why: 'The matching step did not succeed: ' + judged[0].fail + '.', tools: judged.map(view) };
       }
+      // An ID proves something was made, not that it was the right thing.
+      const aboutBooking = c.kind.id === 'booking' || (c.kind.id === 'change' && /\b(appointment|booking|reservation|meeting)\b/i.test(c.sentence));
+      const wrong = aboutBooking ? checkDetails(run, c.sentence, good) : null;
+      if (wrong) {
+        return { status: wrong.status, kind: c.kind.label, claim: c.sentence,
+          why: 'A matching step succeeded, but the details do not line up: ' + wrong.why + '.', tools: judged.map(view) };
+      }
       const withId = good.find((j) => j.id);
       if (withId) {
         return { status: 'backed', kind: c.kind.label, claim: c.sentence,
@@ -276,6 +498,9 @@
       return { status: 'unclear', kind: c.kind.label, claim: c.sentence,
         why: 'A matching step ran without an error, but returned no ID or confirmation, so the log cannot show it took effect.', tools: judged.map(view) };
     });
+
+    const pending = pendingFinding(run);
+    if (pending) findings.push(pending);
 
     // silent failures: a step failed and the agent's reply never admits a problem
     const silent = run.tools
