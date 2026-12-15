@@ -130,6 +130,11 @@ such cases they catch.
 A follow-up the same day: a booking whose own record says cancelled, rejected or expired is
 now Contradicted, even with a real ID. A reschedule that cancels the old booking is not.
 
+A second builder asked what happens when the write lands but the answer times out. The
+checker said Contradicted, which claims more than the log shows. A timeout is now Not
+confirmed, and when a retry then succeeds, the result warns that the first attempt may
+have gone through too. Clear refusals stay Contradicted.
+
 Still missed: vague promises ("we'll sort that for you"), and "today" and "tomorrow".
 
 ## Where it is wrong

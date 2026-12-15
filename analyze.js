@@ -402,6 +402,21 @@
     return out;
   }
 
+  // A timeout is not a refusal: the request may have landed and only the answer got lost.
+  const TIMEOUT = /\btime[ds]?[ -]?out\b|ETIMEDOUT|ESOCKETTIMEDOUT|ECONNRESET|ECONNABORTED|socket hang up|deadline exceeded/i;
+  function timedOut(t) {
+    if (TIMEOUT.test(t.error || '')) return true;
+    if (typeof t.response === 'string') return TIMEOUT.test(t.response);
+    let hit = false;
+    const look = (v) => { if (typeof v === 'string' && TIMEOUT.test(v)) hit = true; };
+    if (Array.isArray(t.response)) t.response.forEach(look);
+    walkFields(t.response, (k, v) => {
+      look(v);
+      if (/^(status|status_?code|code|http_?code)$/i.test(k) && /^(408|504|524)$/.test(String(v))) hit = true;
+    });
+    return hit;
+  }
+
   // A record can have a real ID and still be dead: { id: "bk_1", status: "cancelled" }.
   const DEAD = /^(cancell?ed|rejected|declined|expired|deleted|voided?)$/i;
   function deadState(resp) {
@@ -493,8 +508,13 @@
         return { status: 'mismatch', kind: c.kind.label, claim: c.sentence,
           why: 'The agent says this happened, but no ' + c.kind.label.toLowerCase() + ' tool ran in this execution.', tools: [] };
       }
-      const judged = related.map((t) => ({ t, fail: t.ok ? failureIn(t.response) : ('the step errored: ' + short(t.error)), id: hasId(t.response) }));
+      const judged = related.map((t) => ({ t, fail: t.ok ? (failureIn(t.response) || (timedOut(t) && !hasId(t.response) ? 'the connection was lost before an answer came back' : '')) : ('the step errored: ' + short(t.error)), id: hasId(t.response) }));
       const good = judged.filter((j) => !j.fail);
+      const lost = judged.filter((j) => j.fail && timedOut(j.t));
+      if (!good.length && lost.length) {
+        return { status: 'unclear', kind: c.kind.label, claim: c.sentence,
+          why: 'The matching step timed out (' + lost[0].t.name + '), so the log cannot show whether it went through. It may exist or not: look it up in the live system before retrying.', tools: judged.map(view) };
+      }
       if (!good.length) {
         return { status: 'mismatch', kind: c.kind.label, claim: c.sentence,
           why: 'The matching step did not succeed: ' + judged[0].fail + '.', tools: judged.map(view) };
@@ -514,9 +534,12 @@
           why: 'A matching step succeeded, but the details do not line up: ' + wrong.why + '.', tools: judged.map(view) };
       }
       const withId = good.find((j) => j.id);
+      // Timed out, tried again, worked: the first try may have landed too.
+      const twice = !/^(cancel|change|general|return|exchange)$/.test(c.kind.id) && !!withId && lost.some((j) => j.t.name === withId.t.name && judged.indexOf(j) < judged.indexOf(withId));
       if (withId) {
         return { status: 'backed', kind: c.kind.label, claim: c.sentence,
-          why: 'A matching step succeeded and returned a reference (' + short(withId.id, 60) + ').', tools: judged.map(view) };
+          why: 'A matching step succeeded and returned a reference (' + short(withId.id, 60) + ').' + (twice ? ' An earlier attempt timed out and may also have gone through, so check for a duplicate.' : ''),
+          duplicate: twice, tools: judged.map(view) };
       }
       return { status: 'unclear', kind: c.kind.label, claim: c.sentence,
         why: 'A matching step ran without an error, but returned no ID or confirmation, so the log cannot show it took effect.', tools: judged.map(view) };
@@ -539,7 +562,7 @@
     else if (!findings.length) headline = 'The agent’s reply makes no action claims we recognise.';
     else if (counts.mismatch) headline = counts.mismatch + ' claim' + (counts.mismatch > 1 ? 's are' : ' is') + ' contradicted by the run log.';
     else if (counts.unclear) headline = 'Nothing contradicted, but ' + counts.unclear + ' claim' + (counts.unclear > 1 ? 's' : '') + ' cannot be confirmed from the log.';
-    else headline = 'Every claim is backed by the run log.';
+    else headline = 'Every claim is backed by the run log.' + (findings.some((f) => f.duplicate) ? ' One action may have happened twice.' : '');
 
     return { format: run.format, finalText: run.finalText, toolCount: run.tools.length, findings, silent, counts, headline };
   }

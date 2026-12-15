@@ -207,4 +207,33 @@ t('cancelled: an honest cancellation is still backed', () => {
   const r = simple('Your booking has been cancelled.', 'cancel_booking: {"booking_id":"bk_0","status":"cancelled"}');
   assert.deepEqual(r.findings.map((f) => f.status), ['backed']);
 });
+t('timeout: "you are booked" after a timeout is not confirmed, in every shape', () => {
+  for (const x of ['{"error":"ETIMEDOUT"}', '{"error":{"message":"timeout of 10000ms exceeded"}}', '{"statusCode":504,"message":"Gateway"}', '{"ok":false,"message":"Request timed out"}', 'Error: socket hang up']) {
+    const b = book(simple('Your appointment is booked for Tuesday at 3pm.', 'Book appointment: ' + x));
+    assert.equal(b.status, 'unclear', x);
+    assert.match(b.why, /before retrying/);
+  }
+});
+t('timeout: an n8n node that errored with a timeout is not confirmed', () => {
+  const r = analyze(JSON.stringify({ data: { resultData: { runData: {
+    'Book appointment': [{ executionStatus: 'error', error: { message: 'timeout of 10000ms exceeded' } }],
+    'AI Agent': [{ executionStatus: 'success', data: { main: [[{ json: { output: 'Your appointment is booked for Tuesday.' } }]] } }] } } } }));
+  assert.equal(book(r).status, 'unclear');
+});
+t('timeout: clear refusals are still contradicted', () => {
+  for (const x of ['{"status":409,"error":"Slot already booked"}', '{"error":"invalid date"}', '{"ok":true,"booking":null}', '{"error":"slot taken","timeout_ms":5000}']) {
+    assert.equal(book(simple('Your appointment is booked for Tuesday.', 'Book appointment: ' + x)).status, 'mismatch', x);
+  }
+});
+t('timeout: a retry that worked is backed, with a duplicate warning', () => {
+  const r = simple('Your appointment is booked.', 'Book appointment: {"error":"timeout"}\n\nBook appointment: {"booking_id":"b2"}');
+  assert.equal(book(r).status, 'backed');
+  assert.match(book(r).why, /duplicate/);
+  assert.match(r.headline, /twice/);
+  const c = simple('Your appointment is booked.', 'Book appointment: {"error":"slot taken"}\n\nBook appointment: {"booking_id":"b2"}');
+  assert.ok(!/duplicate/.test(book(c).why));
+});
+t('timeout: another step timing out does not soften a refused booking', () => {
+  assert.equal(book(simple('Your appointment is booked.', 'Book appointment: {"error":"slot taken"}\n\nSend email: {"error":"timeout"}')).status, 'mismatch');
+});
 console.log(n + ' passed');
