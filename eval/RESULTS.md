@@ -127,8 +127,10 @@ rules. Over 8,607 replies, 2 now get a new Not confirmed, and both are wrong. Th
 has almost no real cases of either kind, so this shows the rules are quiet, not how many
 such cases they catch.
 
-Still missed: vague promises ("we'll sort that for you"), "today" and "tomorrow", and a
-record that has an ID but says it was cancelled.
+A follow-up the same day: a booking whose own record says cancelled, rejected or expired is
+now Contradicted, even with a real ID. A reschedule that cancels the old booking is not.
+
+Still missed: vague promises ("we'll sort that for you"), and "today" and "tomorrow".
 
 ## Where it is wrong
 

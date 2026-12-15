@@ -187,4 +187,24 @@ t('details: the day a booking was made is not the day it is for', () => {
 t('pending: a step with "pending" in its name is not a running job', () => {
   assert.equal(pend(simple('Your booking is still being confirmed.', 'update_pending_booking: {"ok":true,"booking_id":null}')).status, 'unclear');
 });
+t('cancelled: a real ID on a cancelled booking is contradicted', () => {
+  for (const x of [{ status: 'cancelled' }, { status: 'CANCELED' }, { booking_status: 'rejected' }, { cancelled: true }, { cancelled_at: '2026-12-14T09:00:00Z' }]) {
+    const b = book(simple('Your appointment is booked for Tuesday at 3pm.', REC('2026-12-15T15:00:00', x)));
+    assert.equal(b.status, 'mismatch', JSON.stringify(x));
+    assert.match(b.why, /not active/);
+  }
+});
+t('cancelled: active bookings and empty cancel fields stay backed', () => {
+  for (const x of [{ status: 'confirmed' }, { cancelled: false, cancelled_at: null }, { attendees: [{ status: 'declined' }] }, { status: 'confirmed', previous: { status: 'cancelled' } }, { previous_booking: { id: 'bk_0', status: 'cancelled' } }]) {
+    assert.equal(book(simple('Your appointment is booked for Tuesday at 3pm.', REC('2026-12-15T15:00:00', x))).status, 'backed', JSON.stringify(x));
+  }
+});
+t('cancelled: a reschedule that cancels the old booking and makes a new one is backed', () => {
+  const r = simple('I cancelled your old appointment and you are now booked for Tuesday at 3pm.', 'cancel_booking: {"booking_id":"bk_0","status":"cancelled"}\n\n' + REC('2026-12-15T15:00:00', { status: 'confirmed' }));
+  assert.ok(r.findings.every((f) => f.status === 'backed'));
+});
+t('cancelled: an honest cancellation is still backed', () => {
+  const r = simple('Your booking has been cancelled.', 'cancel_booking: {"booking_id":"bk_0","status":"cancelled"}');
+  assert.deepEqual(r.findings.map((f) => f.status), ['backed']);
+});
 console.log(n + ' passed');

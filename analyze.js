@@ -402,6 +402,22 @@
     return out;
   }
 
+  // A record can have a real ID and still be dead: { id: "bk_1", status: "cancelled" }.
+  const DEAD = /^(cancell?ed|rejected|declined|expired|deleted|voided?)$/i;
+  function deadState(resp) {
+    let dead = ''; let alive = false;
+    walkFields(resp, (k, v, parents) => {
+      // Skip the booking a reschedule replaced, and one guest's own answer to an invite.
+      if (parents.concat(k).some((p) => /^(old|prev|previous|original|replaced|rescheduled_?from|from)/i.test(p) || /attendee|guest|invitee/i.test(p))) return;
+      if (/^((booking|appointment|reservation|event)_?)?(status|state)$/i.test(k) && typeof v === 'string') {
+        if (DEAD.test(v)) dead = dead || k + ': ' + v; else if (/^(confirmed|booked|accepted|active|scheduled|approved)$/i.test(v)) alive = true;
+      }
+      if (/^(is_?)?cancell?ed$/i.test(k) && v === true) dead = dead || k + ': true';
+      if (/^cancell?ed_?at$/i.test(k) && v) dead = dead || k + ': ' + short(v, 40);
+    });
+    return alive ? '' : dead;
+  }
+
   // Compare the day, time and person in the agent's words with the record the step returned.
   function checkDetails(run, sentence, good) {
     const responses = good.map((j) => j.t.response);
@@ -485,6 +501,13 @@
       }
       // An ID proves something was made, not that it was the right thing.
       const aboutBooking = c.kind.id === 'booking' || (c.kind.id === 'change' && /\b(appointment|booking|reservation|meeting)\b/i.test(c.sentence));
+      const cancelStep = KINDS.find((k) => k.id === 'cancel').tool;
+      const made = good.filter((j) => !cancelStep.test(j.t.name));
+      const dead = aboutBooking ? made.map((j) => deadState(j.t.response)) : [];
+      if (dead.length && dead.every(Boolean)) {
+        return { status: 'mismatch', kind: c.kind.label, claim: c.sentence,
+          why: 'A matching step returned a record, but the record is not active (' + dead[0] + ').', tools: judged.map(view) };
+      }
       const wrong = aboutBooking ? checkDetails(run, c.sentence, good) : null;
       if (wrong) {
         return { status: wrong.status, kind: c.kind.label, claim: c.sentence,
